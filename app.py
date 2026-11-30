@@ -50,7 +50,9 @@ iframe {{border-radius:14px;}}
 .card {{background:#13233A; border:1px solid rgba(255,255,255,.08); border-radius:12px; padding:16px 18px;}}
 .card b.v {{display:block; font-size:26px; color:#fff;}}
 .card span {{color:{MUTE}; font-size:13px;}}
-.interp {{border-left:3px solid {GOLD}; padding:8px 14px; margin:8px 0 14px; background:rgba(200,150,62,.07); border-radius:0 8px 8px 0; color:{INK};}}
+.interp {{border-left:4px solid {GOLD}; padding:10px 16px; margin:8px 0 14px; background:#FBF3E4; border-radius:0 8px 8px 0; color:#111111 !important;}}
+.interp b, .interp code {{color:#000000 !important;}}
+.interp code {{background:#F1E6CF;}}
 .valbox {{background:linear-gradient(135deg,{NAVY},#22345F); border:1px solid rgba(255,255,255,.1); border-radius:14px; padding:22px 24px; color:#fff;}}
 .valbox .p {{font-size:40px; font-weight:700; line-height:1.05;}}
 .valbox .s {{color:#C9D2E0; font-size:14px;}}
