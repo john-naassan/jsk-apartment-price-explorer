@@ -1,0 +1,6 @@
+"","Price_USD","Area_m2","Bedrooms","Bathrooms","Dist_Beirut_km"
+"Price_USD",1,0.738,0.4,0.508,-0.39
+"Area_m2",0.738,1,0.665,0.691,-0.21
+"Bedrooms",0.4,0.665,1,0.653,-0.081
+"Bathrooms",0.508,0.691,0.653,1,-0.142
+"Dist_Beirut_km",-0.39,-0.21,-0.081,-0.142,1

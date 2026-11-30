@@ -1,0 +1,42 @@
+
+Call:
+lm(formula = log(Price_USD) ~ log(Area_m2) * Region + Bedrooms + 
+    Bathrooms + Terrace + Garden + Balcony + Sea_View + Parking_Spaces + 
+    Pool + Duplex + Elevator + Helper_Room, data = train)
+
+Residuals:
+     Min       1Q   Median       3Q      Max 
+-1.12029 -0.18403  0.00499  0.19319  1.15813 
+
+Coefficients:
+                               Estimate Std. Error t value Pr(>|t|)    
+(Intercept)                     8.15402    0.21222  38.423  < 2e-16 ***
+log(Area_m2)                    0.91371    0.04378  20.868  < 2e-16 ***
+RegionBaabda_Aley              -1.73632    0.36403  -4.770 2.03e-06 ***
+RegionEl Metn                  -0.40326    0.27208  -1.482 0.138510    
+RegionJbeil                    -0.30289    0.36081  -0.839 0.401344    
+RegionKesrouane                -0.18125    0.31909  -0.568 0.570104    
+RegionNorth                     0.78065    0.60439   1.292 0.196683    
+Bedrooms                       -0.08502    0.01601  -5.309 1.27e-07 ***
+Bathrooms                       0.12294    0.01150  10.695  < 2e-16 ***
+Terrace                         0.04960    0.01867   2.656 0.007986 ** 
+Garden                          0.10719    0.02720   3.941 8.50e-05 ***
+Balcony                        -0.06300    0.01623  -3.882 0.000108 ***
+Sea_View                        0.11818    0.01967   6.009 2.35e-09 ***
+Parking_Spaces                  0.07066    0.01035   6.826 1.27e-11 ***
+Pool                            0.17694    0.03776   4.686 3.05e-06 ***
+Duplex                         -0.10429    0.02556  -4.081 4.73e-05 ***
+Elevator                       -0.05473    0.02308  -2.371 0.017872 *  
+Helper_Room                     0.05360    0.01829   2.931 0.003434 ** 
+log(Area_m2):RegionBaabda_Aley  0.19794    0.06782   2.919 0.003568 ** 
+log(Area_m2):RegionEl Metn     -0.05601    0.05065  -1.106 0.269031    
+log(Area_m2):RegionJbeil       -0.13407    0.06985  -1.919 0.055120 .  
+log(Area_m2):RegionKesrouane   -0.12482    0.05915  -2.110 0.035007 *  
+log(Area_m2):RegionNorth       -0.33943    0.11859  -2.862 0.004267 ** 
+---
+Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+
+Residual standard error: 0.289 on 1473 degrees of freedom
+Multiple R-squared:  0.8274,	Adjusted R-squared:  0.8249 
+F-statistic: 321.1 on 22 and 1473 DF,  p-value: < 2.2e-16
+

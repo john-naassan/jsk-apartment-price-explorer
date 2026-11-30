@@ -1,7 +1,4 @@
 streamlit>=1.40
 pandas
 numpy
-statsmodels
-pydeck
-folium
-streamlit-folium
+plotly

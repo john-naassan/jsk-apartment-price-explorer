@@ -1,0 +1,46 @@
+
+Call:
+lm(formula = log(Price_USD) ~ log(Area_m2) + Bedrooms + Bathrooms + 
+    Region + Dist_Beirut_km + Furnished + Terrace + Garden + 
+    Balcony + Sea_View + Mountain_View + Parking_Spaces + Pool + 
+    Duplex + Elevator + Generator + Central_Heating + Helper_Room + 
+    Renovated + New_Building, data = train)
+
+Residuals:
+     Min       1Q   Median       3Q      Max 
+-1.07001 -0.17873  0.00422  0.18347  1.23364 
+
+Coefficients:
+                   Estimate Std. Error t value Pr(>|t|)    
+(Intercept)        8.358623   0.143725  58.157  < 2e-16 ***
+log(Area_m2)       0.878683   0.032694  26.876  < 2e-16 ***
+Bedrooms          -0.086751   0.015879  -5.463 5.48e-08 ***
+Bathrooms          0.126147   0.011367  11.097  < 2e-16 ***
+RegionBaabda_Aley -0.606510   0.033222 -18.257  < 2e-16 ***
+RegionEl Metn     -0.605562   0.029905 -20.249  < 2e-16 ***
+RegionJbeil       -0.631788   0.070715  -8.934  < 2e-16 ***
+RegionKesrouane   -0.642964   0.045259 -14.206  < 2e-16 ***
+RegionNorth       -0.360058   0.113049  -3.185 0.001478 ** 
+Dist_Beirut_km    -0.013473   0.002426  -5.554 3.30e-08 ***
+Furnished          0.012221   0.016132   0.758 0.448831    
+Terrace            0.052174   0.018580   2.808 0.005050 ** 
+Garden             0.122028   0.027317   4.467 8.53e-06 ***
+Balcony           -0.059395   0.016220  -3.662 0.000259 ***
+Sea_View           0.103901   0.019596   5.302 1.32e-07 ***
+Mountain_View     -0.015178   0.026565  -0.571 0.567845    
+Parking_Spaces     0.071920   0.010409   6.909 7.23e-12 ***
+Pool               0.186686   0.037631   4.961 7.83e-07 ***
+Duplex            -0.118434   0.024928  -4.751 2.22e-06 ***
+Elevator          -0.066821   0.023531  -2.840 0.004578 ** 
+Generator          0.049807   0.029387   1.695 0.090308 .  
+Central_Heating    0.020825   0.034693   0.600 0.548417    
+Helper_Room        0.049277   0.018307   2.692 0.007190 ** 
+Renovated         -0.086308   0.040234  -2.145 0.032103 *  
+New_Building       0.031884   0.020347   1.567 0.117320    
+---
+Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+
+Residual standard error: 0.2882 on 1471 degrees of freedom
+Multiple R-squared:  0.8287,	Adjusted R-squared:  0.8259 
+F-statistic: 296.5 on 24 and 1471 DF,  p-value: < 2.2e-16
+

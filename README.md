@@ -1,21 +1,24 @@
-# JSK Apartment Price Explorer (Streamlit)
+# JSK Price Atlas (Streamlit)
 
-MSBA 310 term project: John Naassan, Joy Khalil, Anthony Chamoun.
+MSBA 310 term project, American University of Beirut: John Naassan, Joy Khalil, Anthony Chamoun.
 
-## Run it
-1. Install Python 3.10 or later.
-2. Open a terminal in this folder.
-3. Run `pip install -r requirements.txt`
-4. Run `streamlit run app.py`. The app opens at http://localhost:8501
+## Run locally
+```
+pip install -r requirements.txt
+streamlit run app.py
+```
 
-An internet connection is needed for the satellite imagery (Esri World Imagery, no key required).
+## Where the numbers come from
+Every table, plot and prediction in the app is read from `r_outputs/`. That folder is written by section 8 of `JSK_Project.R`.
 
-## What's inside
-- **Satellite map:** every listing on real satellite imagery, coloured by asking price versus the model. A second view shows a heat map of price per m².
-- **3D price columns:** one column per town on the satellite basemap. Height is the average price per m².
-- **Price estimator:** MODEL 6 prediction with a 95% prediction interval and comparable listings.
-- **Listings:** sortable table with a CSV download.
-- **Model:** validation comparison and feature effects with 95% CIs.
+To refresh the app after changing the analysis:
+1. Run `JSK_Project.R` in RStudio. Its working directory must contain `JSK_Apartments_For_Sale_Lebanon_v2.xlsx`.
+2. Copy the new `r_outputs/` folder into this repository, replacing the old one.
+3. Commit the change. Streamlit Cloud redeploys automatically.
 
-`jsk_apartments.csv` holds the 2,173 cleaned listings from the R analysis, including the 70/30 split (`set.seed(100)`).
-The app refits MODEL 6 on the same training set, so its coefficients match the R output exactly.
+## Files
+- `app.py`: the Streamlit page. The atlas sits on top and the R results are in tabs below it.
+- `assets/atlas.html`: the 3D map (deck.gl), satellite imagery from Esri World Imagery.
+- `assets/lebanon_borders.json`: country outlines for the "Dark" basemap (Natural Earth).
+- `r_outputs/`: the CSV tables, PNG plots, text summaries and the R script, all exported from R.
+- `.streamlit/config.toml`: the theme.
