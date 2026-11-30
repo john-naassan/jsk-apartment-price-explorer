@@ -18,8 +18,21 @@ import streamlit.components.v1 as components
 
 st.set_page_config(page_title="JSK Price Atlas", page_icon="▲", layout="wide", initial_sidebar_state="collapsed")
 
-R = Path(__file__).parent / "r_outputs"
-A = Path(__file__).parent / "assets"
+HERE = Path(__file__).parent
+
+
+def find_folder(marker):
+    """Folder that contains `marker`, wherever it was uploaded in the repository."""
+    hits = sorted(HERE.rglob(marker), key=lambda p: len(p.parts))
+    if not hits:
+        st.error(f"Could not find **{marker}** in the repository. Upload the `r_outputs` and `assets` folders "
+                 f"(or their files) to GitHub.")
+        st.stop()
+    return hits[0].parent
+
+
+R = find_folder("apartments.csv")
+A = find_folder("atlas.html")
 NAVY, GOLD, MUTE, INK = "#14213D", "#C8963E", "#97A3B6", "#E8ECF2"
 GREEN, RED, BLUE = "#3BA776", "#D0563F", "#2F6FB0"
 REGION_NAMES = {"Beirut": "Beirut", "Baabda_Aley": "Baabda & Aley", "El Metn": "Metn",
