@@ -107,6 +107,7 @@ D.dist.features.forEach(f => { f.properties.en = DN[f.properties.shapeName] || f
 const distOf = (lon, lat) => { for (const f of D.dist.features) { const g = f.geometry, polys = g.type === "Polygon" ? [g.coordinates] : g.coordinates;
   if (polys.some(pg => inRing(lon, lat, pg[0]))) return f.properties.en; } return "Other"; };
 const dcache = {}; L.forEach(d => { const key = d.lat + "," + d.lon; d.dist = dcache[key] ??= distOf(d.lon, d.lat); });
+const CITIES = [["Beirut",35.5,33.89],["Tripoli",35.84,34.44],["Sidon",35.37,33.56],["Tyre",35.2,33.27],["Zahle",35.9,33.85],["Baalbek",36.21,34.01],["Jounieh",35.62,33.98],["Byblos",35.65,34.12],["Batroun",35.66,34.26],["Damascus",36.29,33.51]];
 const NIGHT = [[95,48,18],[170,88,30],[232,138,48],[255,196,110]];
 const gcache = {}; L.forEach(d => { const key = d.lat + "," + d.lon; d.gov = gcache[key] ??= govOf(d.lon, d.lat); });
 const BLD = D.bld.map((b, i) => { const a = Math.sin(i * 1.7) * 43758.5453, fl = b[0] || Math.round(3 + (a - Math.floor(a)) * 7);
@@ -119,7 +120,7 @@ const LBLGOV = {"Beirut":[-0.06, 0], "Mount Lebanon":[-0.02, -0.03], "Keserwan-J
 
 const PMIN = Math.min(...L.map(d => d.price)), PMAX = Math.max(...L.map(d => d.price));
 const S = {layer:"columns", color:"ppm", base:"night", regions:new Set(Object.keys(RN)), pmin:PMIN, pmax:PMAX,
-           amen:new Set(), status:new Set(["lo","ok","hi"]), town:null, ref:null, gov:"on", b3d:"on", zoom:14.3};
+           amen:new Set(), status:new Set(["lo","ok","hi"]), town:null, ref:null, gov:"on", b3d:"on", zoom:8.25};
 const B3 = () => S.b3d === "on" && S.zoom >= ZB;
 
 const PR = [[255,236,170],[246,190,100],[230,120,60],[170,40,40]];
@@ -163,10 +164,24 @@ function townMarkers(T) {
 
 function layers() {
   const rows = filtered(), T = towns(rows), out = [];
-  document.getElementById("map").style.background = S.base === "night" ? "#000" : S.base === "dark" ? "#0b1620" : "#0f3442";
+  document.getElementById("map").style.background = S.base === "night" ? "radial-gradient(1200px 800px at 45% 50%,#0c2236 0%,#06121e 60%,#03080f 100%)" : S.base === "dark" ? "#0b1620" : "#0f3442";
   if (S.base === "night") {
-    out.push(new deck.GeoJsonLayer({id:"land-n", data:D.borders, filled:true, stroked:false,
-      getFillColor:f => f.properties.name === "Lebanon" ? [14,13,12] : [6,6,7]}));
+    // sea, neighbouring countries, coordinate grid and a glowing Lebanese coastline
+    out.push(new deck.GeoJsonLayer({id:"land-n", data:D.borders, filled:true, stroked:true, lineWidthMinPixels:1,
+      getFillColor:f => f.properties.name === "Lebanon" ? [26,22,18] : [20,24,30],
+      getLineColor:f => f.properties.name === "Lebanon" ? [0,0,0,0] : [90,100,115,160]}));
+    out.push(new deck.PathLayer({id:"grat", data:[{"path":[[33.0,32.4],[33.0,35.6]]},{"path":[[33.5,32.4],[33.5,35.6]]},{"path":[[34.0,32.4],[34.0,35.6]]},{"path":[[34.5,32.4],[34.5,35.6]]},{"path":[[35.0,32.4],[35.0,35.6]]},{"path":[[35.5,32.4],[35.5,35.6]]},{"path":[[36.0,32.4],[36.0,35.6]]},{"path":[[36.5,32.4],[36.5,35.6]]},{"path":[[37.0,32.4],[37.0,35.6]]},{"path":[[37.5,32.4],[37.5,35.6]]},{"path":[[32.8,32.5],[37.6,32.5]]},{"path":[[32.8,33.0],[37.6,33.0]]},{"path":[[32.8,33.5],[37.6,33.5]]},{"path":[[32.8,34.0],[37.6,34.0]]},{"path":[[32.8,34.5],[37.6,34.5]]},{"path":[[32.8,35.0],[37.6,35.0]]},{"path":[[32.8,35.5],[37.6,35.5]]}], getPath:d => d.path, getColor:[120,170,210,40], widthMinPixels:1}));
+    out.push(new deck.TextLayer({id:"nei", data:[{"t":"SYRIA","p":[36.75,34.55],"s":28},{"t":"MEDITERRANEAN SEA","p":[35.15,34.35],"s":20},{"t":"CYPRUS","p":[33.55,35.0],"s":16},{"t":"ISRAEL","p":[35.2,32.95],"s":14}], getPosition:d => d.p, getText:d => d.t, getSize:d => d.s,
+      getColor:[120,140,160,190], fontFamily:"Inter, Segoe UI, sans-serif", fontWeight:600, characterSet:"auto"}));
+    if (S.zoom < ZB) {
+      const LEB = {type:"FeatureCollection", features:D.borders.features.filter(f => f.properties.name === "Lebanon")};
+      [[14,18],[7,40],[2.5,160]].forEach(([w, a], i) => out.push(new deck.GeoJsonLayer({id:"glow" + i, data:LEB, filled:false, stroked:true,
+        getLineColor:[255,170,70,a], lineWidthMinPixels:w})));
+      out.push(new deck.ScatterplotLayer({id:"cityd", data:CITIES, getPosition:d => [d[1], d[2]], getRadius:3, radiusUnits:"pixels", getFillColor:[255,230,190], parameters:{depthTest:false}}));
+      out.push(new deck.TextLayer({id:"city", data:CITIES, getPosition:d => [d[1], d[2]], getText:d => d[0], getSize:12, getPixelOffset:[-8,0],
+        getTextAnchor:"end", getColor:[235,225,210,230], fontFamily:"Inter, Segoe UI, sans-serif", fontWeight:500,
+        outlineWidth:2, outlineColor:[0,0,0,255], fontSettings:{sdf:true}, parameters:{depthTest:false}}));
+    }
   } else if (S.base === "sat") {
     out.push(new deck.TileLayer({id:"sat", data:ESRI, minZoom:0, maxZoom:19, tileSize:256,
       renderSubLayers: p => { const [[w, s], [e, n]] = p.tile.boundingBox;
@@ -365,8 +380,8 @@ document.getElementById("subtitle").textContent = `Apartments for sale · Lebano
 
 // ---------- deck
 const tip = document.getElementById("tip");
-const HOME = {longitude:35.86, latitude:33.92, zoom:8.55, pitch:45, bearing:-12, maxPitch:75};
-const START = {longitude:35.512, latitude:33.884, zoom:14.3, pitch:55, bearing:-25, maxPitch:75};   // opening view: Beirut in 3D
+const HOME = {longitude:35.80, latitude:33.95, zoom:8.25, pitch:35, bearing:-18, maxPitch:75};
+const START = {longitude:35.80, latitude:33.95, zoom:8.25, pitch:35, bearing:-18, maxPitch:75};   // opening view: all of Lebanon
 const BEIRUT = {longitude:35.5198, latitude:33.8858, zoom:15.2, pitch:58, bearing:-30, maxPitch:75};
 const deckgl = new deck.Deck({parent:document.getElementById("map"),
   initialViewState:START,
