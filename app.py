@@ -25,6 +25,8 @@ HERE = Path(__file__).parent
 def find_folder(marker):
     """Folder that contains `marker`, wherever it was uploaded in the repository."""
     hits = sorted(HERE.rglob(marker), key=lambda p: len(p.parts))
+    if marker == "atlas.html":   # if several copies were uploaded, use the newest version of the map
+        hits = sorted(hits, key=lambda p: ("glowing coast" not in p.read_text(errors="ignore"), len(p.parts)))
     if not hits:
         st.error(f"Could not find **{marker}** in the repository. Upload the `r_outputs` and `assets` folders "
                  f"(or their files) to GitHub.")
