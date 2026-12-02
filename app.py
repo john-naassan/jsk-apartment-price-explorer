@@ -116,6 +116,7 @@ def atlas_html():
                "borders": json.loads((A / "lebanon_borders.json").read_text()),
                # governorate boundaries: geoBoundaries LBN ADM1 (gbOpen); buildings: (c) OpenStreetMap contributors (ODbL)
                "gov": json.loads((A / "lebanon_governorates.geojson").read_text()),
+               "dist": json.loads((A / "lebanon_districts.geojson").read_text()),   # geoBoundaries LBN ADM2 (26 districts)
                "bld": json.loads((A / "beirut_buildings_osm.json").read_text())}
     return (A / "atlas.html").read_text().replace("__PAYLOAD__", json.dumps(payload, separators=(",", ":")))
 
