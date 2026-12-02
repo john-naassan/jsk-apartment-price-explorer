@@ -43,8 +43,11 @@ AMENITIES = ["Sea_View", "Pool", "Garden", "Terrace", "Helper_Room", "New_Buildi
 st.markdown(f"""<style>
 #MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stSidebarCollapsedControl"] {{display:none;}}
 header[data-testid="stHeader"] {{height:0; background:transparent;}}
-.block-container {{padding:0.6rem 1.2rem 2rem; max-width:100%;}}
-iframe {{border-radius:14px;}}
+.block-container, [data-testid="stMainBlockContainer"] {{padding:0 0 2rem !important; max-width:100%;}}
+[data-testid="stMain"] {{padding-top:0 !important;}} [data-testid="stVerticalBlock"] {{gap:0.6rem;}}
+/* the atlas fills the whole browser window */
+iframe[title="st.iframe"] {{height:100vh !important; width:100% !important; border:0; border-radius:0; display:block;}}
+[data-testid="stAppViewContainer"] {{overflow-x:hidden;}}
 .sec {{max-width:1280px; margin:26px auto 0;}}
 .sec h2 {{font-size:28px; margin:0 0 2px; color:#fff;}}
 .sub {{color:{MUTE}; font-size:14.5px; margin-bottom:10px;}}

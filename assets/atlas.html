@@ -15,7 +15,12 @@ html,body{margin:0;height:100%;overflow:hidden;font:14px/1.45 "Source Sans Pro",
 .seg button.on{background:#fff;color:#14213D;font-weight:700}
 button:focus-visible,.chip:focus-visible{outline:2px solid #C8963E;outline-offset:2px}
 #left{left:16px;top:16px;width:290px;padding:18px;max-height:calc(100% - 32px);overflow:auto}
-#right{right:16px;top:16px;width:350px;padding:18px;max-height:calc(100% - 140px);overflow:auto}
+#right{right:16px;top:16px;width:350px;padding:18px;max-height:calc(100% - 140px);overflow:auto;transition:transform .35s ease}
+#right.closed{transform:translateX(calc(100% + 24px))}
+#rtoggle{position:absolute;z-index:4;top:28px;right:372px;width:28px;height:56px;border-radius:10px 0 0 10px;border:1px solid rgba(255,255,255,.18);border-right:0;
+  background:rgba(10,20,34,.9);color:#E9C27D;font-size:18px;cursor:pointer;transition:right .35s ease;display:grid;place-items:center}
+#rtoggle.closed{right:0;border-radius:10px 0 0 10px}
+
 #bottom{left:322px;right:382px;bottom:16px;padding:12px 18px;display:grid;grid-template-columns:repeat(4,auto) minmax(120px,1fr);gap:22px;align-items:end}
 #legend{right:16px;bottom:16px;width:350px;padding:10px 12px;font-size:12px}
 .kpi b{display:block;font-size:21px;color:#fff;line-height:1.1}.kpi span{font-size:11.5px;color:#97A3B6}
@@ -59,7 +64,7 @@ a{color:#E9C27D}
   <div class="lbl">MUST HAVE</div><div id="amenChips"></div>
   <div class="lbl">PRICE VS MODEL</div><div id="statusChips"></div>
 </div>
-<div id="right" class="glass"></div>
+<div id="right" class="glass"></div><button id="rtoggle" title="Hide panel" aria-label="Hide or show the side panel">›</button>
 <div id="bottom" class="glass"></div>
 <div id="legend" class="glass"></div>
 <div id="glabels"></div><div id="tip"></div>
@@ -114,7 +119,7 @@ const LBLGOV = {"Beirut":[-0.06, 0], "Mount Lebanon":[-0.02, -0.03], "Keserwan-J
 
 const PMIN = Math.min(...L.map(d => d.price)), PMAX = Math.max(...L.map(d => d.price));
 const S = {layer:"columns", color:"ppm", base:"night", regions:new Set(Object.keys(RN)), pmin:PMIN, pmax:PMAX,
-           amen:new Set(), status:new Set(["lo","ok","hi"]), town:null, ref:null, gov:"on", b3d:"on", zoom:8.55};
+           amen:new Set(), status:new Set(["lo","ok","hi"]), town:null, ref:null, gov:"on", b3d:"on", zoom:14.3};
 const B3 = () => S.b3d === "on" && S.zoom >= ZB;
 
 const PR = [[255,236,170],[246,190,100],[230,120,60],[170,40,40]];
@@ -361,9 +366,10 @@ document.getElementById("subtitle").textContent = `Apartments for sale · Lebano
 // ---------- deck
 const tip = document.getElementById("tip");
 const HOME = {longitude:35.86, latitude:33.92, zoom:8.55, pitch:45, bearing:-12, maxPitch:75};
+const START = {longitude:35.512, latitude:33.884, zoom:14.3, pitch:55, bearing:-25, maxPitch:75};   // opening view: Beirut in 3D
 const BEIRUT = {longitude:35.5198, latitude:33.8858, zoom:15.2, pitch:58, bearing:-30, maxPitch:75};
 const deckgl = new deck.Deck({parent:document.getElementById("map"),
-  initialViewState:HOME,
+  initialViewState:START,
   onViewStateChange:({viewState}) => { const was = S.zoom >= ZB; S.zoom = viewState.zoom; if ((S.zoom >= ZB) !== was) draw(); else govLabels(filtered()); },
   onAfterRender:() => { if (!S._lbl) { S._lbl = 1; govLabels(filtered()); } },
   controller:true, layers:[], pickingRadius:6,
@@ -391,6 +397,9 @@ const flyTo = t => fly({longitude:t.lon, latitude:t.lat - 0.004, zoom:15.4, pitc
   window.__flyTown = v => { const t = L.find(d => d.town === v); if (t) { S.town = v; draw(); flyTo(t); } }; }
 document.getElementById("flyHome").onclick = () => fly(HOME);
 seg("govSeg", "gov"); seg("b3dSeg", "b3d");
+{ const tg = document.getElementById("rtoggle"), rp = document.getElementById("right");
+  tg.onclick = () => { const c = rp.classList.toggle("closed"); tg.classList.toggle("closed", c); document.body.classList.toggle("rclosed", c);
+    tg.textContent = c ? "‹" : "›"; tg.title = c ? "Show panel" : "Hide panel"; }; }
 draw();
 }
 </script></body></html>
