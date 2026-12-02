@@ -37,7 +37,7 @@ NAVY, GOLD, MUTE, INK = "#14213D", "#C8963E", "#97A3B6", "#E8ECF2"
 GREEN, RED, BLUE = "#3BA776", "#D0563F", "#2F6FB0"
 REGION_NAMES = {"Beirut": "Beirut", "Baabda_Aley": "Baabda & Aley", "El Metn": "Metn",
                 "Kesrouane": "Kesrouane", "Jbeil": "Jbeil", "North": "North"}
-AMENITIES = ["Sea_View", "Pool", "Garden", "Terrace", "Helper_Room", "Balcony", "Elevator", "Duplex"]
+AMENITIES = ["Sea_View", "Pool", "Garden", "Central_Heating", "Helper_Room", "Balcony", "Elevator", "Duplex"]   # MODEL 6 features
 
 st.markdown(f"""<style>
 #MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stSidebarCollapsedControl"] {{display:none;}}
@@ -99,7 +99,7 @@ mape = o["comp"].loc["MODEL6", "MAPE"]
 @st.cache_data
 def atlas_html():
     cols = ["Ref", "Town", "Region", "Latitude", "Longitude", "Price_USD", "Area_m2", "Bedrooms", "Bathrooms",
-            "Parking_Spaces", "Terrace", "Garden", "Balcony", "Sea_View", "Pool", "Duplex", "Elevator", "Helper_Room",
+            "Parking_Spaces", "Terrace", "Garden", "Balcony", "Sea_View", "Pool", "Duplex", "Elevator", "Helper_Room", "Central_Heating",
             "Predicted", "Gap_pct", "Link", "Split"]
     d = apt[cols].copy()
     d["Latitude"], d["Longitude"] = d.Latitude.round(5), d.Longitude.round(5)
@@ -110,11 +110,14 @@ def atlas_html():
     payload = {"rows": d.values.tolist(), "coef": b.to_dict(), "mape": float(mape), "adjr2": float(fit.Adj_R2),
                "low": float(LOW), "high": float(HIGH),
                "region": o["region"][["Region", "Price_m2"]].values.tolist(),
-               "borders": json.loads((A / "lebanon_borders.json").read_text())}
+               "borders": json.loads((A / "lebanon_borders.json").read_text()),
+               # governorate boundaries: geoBoundaries LBN ADM1 (gbOpen); buildings: (c) OpenStreetMap contributors (ODbL)
+               "gov": json.loads((A / "lebanon_governorates.geojson").read_text()),
+               "bld": json.loads((A / "beirut_buildings_osm.json").read_text())}
     return (A / "atlas.html").read_text().replace("__PAYLOAD__", json.dumps(payload, separators=(",", ":")))
 
 
-components.html(atlas_html(), height=860, scrolling=False)
+components.html(atlas_html(), height=880, scrolling=False)
 
 
 # ================================================================ helpers
@@ -250,10 +253,12 @@ with mid:
             fig.update_yaxes(autorange="reversed")
             fig.update_xaxes(range=[0, cp.MAPE.max() * 1.2], ticksuffix="%", title="MAPE (lower is better)")
             st.plotly_chart(dark(fig, 330), use_container_width=True)
-        best = cp.MAPE.idxmin()
-        interp(f"<b>{best}</b> has the lowest MAPE ({cp.MAPE.min():.2f}%), MAE (${cp.MAE.min():,.0f}) and RMSE "
-               f"(${cp.RMSE.min():,.0f}). On average its predictions deviate from the actual asking price by "
-               f"{cp.MAPE.min():.1f}%. Taking the log of price (M2 → M3) brings the largest improvement, and taking "
+        m4, m6 = cp.iloc[3], cp.iloc[5]
+        interp(f"MODEL 6 has the lowest MAE (${m6.MAE:,.0f}) and RMSE (${m6.RMSE:,.0f}) of all seven models. MODEL 4 has a "
+               f"slightly lower MAPE ({m4.MAPE:.2f}% vs {m6.MAPE:.2f}%), but it contains Dist_Beirut_km with GVIF above 10 "
+               f"(multicollinearity, below), so its coefficients are not reliable. Among the models without multicollinearity, "
+               f"MODEL 6 is best on all three measures, so it is selected. On average its predictions deviate from the actual "
+               f"asking price by {m6.MAPE:.1f}%. Taking the log of price (M2 → M3) brings the largest improvement, and taking "
                f"the log of area (M3 → M4) improves it further. The regression tree performs worse than every log model.")
         st.markdown("##### Multicollinearity (Topic 6): why distance to Beirut was removed")
         a, bb = st.columns(2)
@@ -287,7 +292,7 @@ with mid:
         st.markdown("##### summary(lm.fit6)")
         st.code(o["summary6"], language="text")
         st.markdown("##### Effect of each feature on asking price · exp(coef) and exp(confint)")
-        rows = ["Pool", "Bathrooms", "Sea_View", "Garden", "Parking_Spaces", "Helper_Room", "Terrace",
+        rows = ["Pool", "Bathrooms", "Sea_View", "Garden", "Parking_Spaces", "Central_Heating", "Helper_Room",
                 "Elevator", "Balcony", "Bedrooms", "Duplex"]
         e = pd.DataFrame({"Feature": [r.replace("_", " ") for r in rows],
                           "e": [pct(b[r]) for r in rows],
@@ -319,7 +324,7 @@ with mid:
                f"(log(Area) coefficient). The interaction changes this slope by region: about "
                f"{el.set_index('Region').loc['Baabda & Aley', 'Elasticity']:.2f}% in Baabda & Aley and about "
                f"{el.set_index('Region').loc['North', 'Elasticity']:.2f}% in the North. For a typical 200 m² apartment, "
-               f"every region asks roughly 50–64% less than Beirut.")
+               f"every region asks roughly {min(-v for v in el200[1:]):.0f}–{max(-v for v in el200[1:]):.0f}% less than Beirut.")
         with st.expander("Full coefficient table (coefficients_model6.csv)"):
             st.dataframe(o["coef"].round(4), hide_index=True, use_container_width=True)
 
@@ -345,6 +350,6 @@ with mid:
         st.code(o["rcode"], language="r")
 
 st.markdown(f"""<div class="foot">MSBA 310 · American University of Beirut · John Naassan, Joy Khalil, Anthony Chamoun ·
-Listings: JSK Real Estate (jskre.com) · Imagery: Esri World Imagery · All model results produced in R (JSK_Project.R).
+Listings: JSK Real Estate (jskre.com) · Imagery: Esri World Imagery · Governorates: geoBoundaries · Buildings: © OpenStreetMap contributors · All model results produced in R (JSK_Project.R).
 These are asking prices, not transaction prices. Floor, building age and condition are mostly missing.</div>""",
             unsafe_allow_html=True)
