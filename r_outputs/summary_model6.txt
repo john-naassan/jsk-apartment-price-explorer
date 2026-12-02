@@ -1,0 +1,43 @@
+
+Call:
+lm(formula = log(Price_USD) ~ log(Area_m2) * Region + Bedrooms + 
+    Bathrooms + Terrace + Garden + Balcony + Sea_View + Parking_Spaces + 
+    Pool + Duplex + Elevator + Helper_Room + New_Building, data = train)
+
+Residuals:
+     Min       1Q   Median       3Q      Max 
+-1.11468 -0.17584  0.00815  0.18796  1.10145 
+
+Coefficients:
+                               Estimate Std. Error t value Pr(>|t|)    
+(Intercept)                     8.15862    0.20449  39.897  < 2e-16 ***
+log(Area_m2)                    0.90285    0.04227  21.361  < 2e-16 ***
+RegionBaabda_Aley              -1.69681    0.36282  -4.677 3.18e-06 ***
+RegionEl Metn                  -0.39037    0.26754  -1.459 0.144757    
+RegionJbeil                    -0.36433    0.35418  -1.029 0.303807    
+RegionKesrouane                 0.12577    0.30907   0.407 0.684119    
+RegionNorth                     1.77591    0.57360   3.096 0.001997 ** 
+Bedrooms                       -0.08250    0.01554  -5.308 1.28e-07 ***
+Bathrooms                       0.13619    0.01134  12.010  < 2e-16 ***
+Terrace                         0.03869    0.01802   2.147 0.031959 *  
+Garden                          0.09478    0.02564   3.697 0.000226 ***
+Balcony                        -0.05945    0.01597  -3.722 0.000205 ***
+Sea_View                        0.13486    0.01917   7.033 3.06e-12 ***
+Parking_Spaces                  0.07349    0.01008   7.292 4.91e-13 ***
+Pool                            0.18700    0.03640   5.138 3.14e-07 ***
+Duplex                         -0.10304    0.02529  -4.075 4.84e-05 ***
+Elevator                       -0.09622    0.02268  -4.242 2.35e-05 ***
+Helper_Room                     0.04607    0.01810   2.545 0.011024 *  
+New_Building                    0.04407    0.01960   2.248 0.024698 *  
+log(Area_m2):RegionBaabda_Aley  0.18944    0.06768   2.799 0.005194 ** 
+log(Area_m2):RegionEl Metn     -0.05602    0.04978  -1.125 0.260635    
+log(Area_m2):RegionJbeil       -0.12087    0.06843  -1.766 0.077561 .  
+log(Area_m2):RegionKesrouane   -0.18196    0.05758  -3.160 0.001607 ** 
+log(Area_m2):RegionNorth       -0.54358    0.11327  -4.799 1.75e-06 ***
+---
+Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+
+Residual standard error: 0.2864 on 1498 degrees of freedom
+Multiple R-squared:  0.8302,	Adjusted R-squared:  0.8276 
+F-statistic: 318.5 on 23 and 1498 DF,  p-value: < 2.2e-16
+

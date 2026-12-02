@@ -1,0 +1,47 @@
+
+Call:
+lm(formula = log(Price_USD) ~ log(Area_m2) + Bedrooms + Bathrooms + 
+    Region + Dist_Beirut_km + Furnished + Terrace + Garden + 
+    Balcony + Sea_View + Mountain_View + Parking_Spaces + Pool + 
+    Duplex + Elevator + Generator + Central_Heating + Helper_Room + 
+    Renovated + New_Building + Penthouse, data = train)
+
+Residuals:
+     Min       1Q   Median       3Q      Max 
+-1.08856 -0.18462  0.00645  0.17683  1.25710 
+
+Coefficients:
+                   Estimate Std. Error t value Pr(>|t|)    
+(Intercept)        8.500094   0.144203  58.945  < 2e-16 ***
+log(Area_m2)       0.843524   0.032695  25.800  < 2e-16 ***
+Bedrooms          -0.084620   0.015615  -5.419 6.96e-08 ***
+Bathrooms          0.137187   0.011301  12.139  < 2e-16 ***
+RegionBaabda_Aley -0.615754   0.033773 -18.232  < 2e-16 ***
+RegionEl Metn     -0.599737   0.029737 -20.168  < 2e-16 ***
+RegionJbeil       -0.638716   0.072753  -8.779  < 2e-16 ***
+RegionKesrouane   -0.648836   0.046261 -14.026  < 2e-16 ***
+RegionNorth       -0.374012   0.117838  -3.174  0.00153 ** 
+Dist_Beirut_km    -0.013362   0.002509  -5.326 1.16e-07 ***
+Furnished          0.007528   0.016091   0.468  0.63995    
+Terrace            0.042501   0.018236   2.331  0.01991 *  
+Garden             0.111466   0.025896   4.304 1.78e-05 ***
+Balcony           -0.052459   0.016080  -3.262  0.00113 ** 
+Sea_View           0.128864   0.019290   6.680 3.35e-11 ***
+Mountain_View     -0.034877   0.026834  -1.300  0.19389    
+Parking_Spaces     0.078369   0.010154   7.718 2.15e-14 ***
+Pool               0.209817   0.036700   5.717 1.31e-08 ***
+Duplex            -0.114043   0.024941  -4.572 5.22e-06 ***
+Elevator          -0.103139   0.023146  -4.456 8.97e-06 ***
+Generator          0.013107   0.029146   0.450  0.65300    
+Central_Heating    0.066087   0.034398   1.921  0.05489 .  
+Helper_Room        0.044071   0.018249   2.415  0.01585 *  
+Renovated         -0.056074   0.038517  -1.456  0.14565    
+New_Building       0.042862   0.020697   2.071  0.03853 *  
+Penthouse         -0.011208   0.099040  -0.113  0.90991    
+---
+Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+
+Residual standard error: 0.2878 on 1496 degrees of freedom
+Multiple R-squared:  0.8288,	Adjusted R-squared:  0.8259 
+F-statistic: 289.6 on 25 and 1496 DF,  p-value: < 2.2e-16
+
