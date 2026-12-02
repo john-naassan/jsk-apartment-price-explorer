@@ -1,6 +1,0 @@
-"Step","Rows","Removed"
-"Raw listings",2640,0
-"Remove houses/villas/land",2588,52
-"Remove Zahle (1 listing)",2588,0
-"Remove missing values (na.omit)",2235,353
-"Remove outliers (1.5*IQR on log price per m2)",2197,38
