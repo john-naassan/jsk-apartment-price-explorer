@@ -28,6 +28,9 @@ button:focus-visible,.chip:focus-visible{outline:2px solid #C8963E;outline-offse
 .bd{margin-top:8px;font-size:12.5px}.bd div{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px dashed rgba(255,255,255,.1)}
 .bars div{display:grid;grid-template-columns:92px 1fr 52px;gap:8px;align-items:center;margin:6px 0;font-size:12.5px}
 .bars i{height:10px;border-radius:3px;background:#3b5687;display:block}
+.glab{position:absolute;z-index:1;transform:translate(-50%,-50%);white-space:nowrap;pointer-events:none;font-size:12px;font-weight:600;padding:3px 8px;border-radius:10px;background:rgba(10,16,24,.78);border:1px solid rgba(233,184,102,.45);color:#fff}
+.glab small{color:#E9B866;font-weight:700;margin-left:5px}.glab.none{opacity:.6}.glab.none small{color:#97A3B6}
+.fly{width:100%;margin-top:10px;border:0;border-radius:10px;padding:9px;background:#C8963E;color:#14213D;font:700 13px inherit;font-family:inherit;cursor:pointer}
 #tip{position:absolute;pointer-events:none;z-index:5;background:#fff;color:#14213D;padding:7px 10px;border-radius:8px;font-size:12.5px;display:none;box-shadow:0 6px 20px rgba(0,0,0,.3)}
 a{color:#E9C27D}
 @media (max-width:1100px){#bottom{display:none}#right{width:300px}}
@@ -43,7 +46,11 @@ a{color:#E9C27D}
   <div class="seg" id="colorSeg"><button data-v="ppm" class="on">Price / m²</button><button data-v="gap">Gap vs model</button></div>
   <div class="lbl">BASEMAP</div>
   <div class="seg" id="baseSeg"><button data-v="sat" class="on">Satellite</button><button data-v="dark">Dark</button></div>
-  <div class="lbl">REGION</div><div id="regionChips"></div>
+  <div class="lbl">BOUNDARIES</div>
+  <div class="seg" id="govSeg"><button data-v="on" class="on">Governorates</button><button data-v="off">Off</button></div>
+  <button class="fly" id="flyBeirut">Fly into Beirut · 3D buildings</button>
+  <button class="fly" id="flyHome" style="background:rgba(255,255,255,.1);color:#E8ECF2;margin-top:6px">Back to all of Lebanon</button>
+  <div class="lbl">REGION (MODEL)</div><div id="regionChips"></div>
   <div class="lbl" id="priceLbl">ASKING PRICE</div>
   <div class="range"><input type="range" id="pmin" aria-label="Minimum price"><input type="range" id="pmax" aria-label="Maximum price"></div>
   <div class="lbl">MUST HAVE</div><div id="amenChips"></div>
@@ -52,7 +59,7 @@ a{color:#E9C27D}
 <div id="right" class="glass"></div>
 <div id="bottom" class="glass"></div>
 <div id="legend" class="glass"></div>
-<div id="tip"></div>
+<div id="glabels"></div><div id="tip"></div>
 <script src="https://unpkg.com/deck.gl@9.1.14/dist.min.js"></script>
 <script>
 {
@@ -69,15 +76,32 @@ const usd = v => "$" + Math.round(v).toLocaleString("en-US");
 const pct = g => (g > 0 ? "+" : "") + Math.round(g) + "%";
 const cls = g => g <= LOW ? "lo" : g >= HIGH ? "hi" : "ok";
 const med = a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m-1] + s[m]) / 2; };
-const F = ["ref","town","reg","lat","lon","price","area","bd","ba","park","Terrace","Garden","Balcony","Sea_View","Pool","Duplex","Elevator","Helper_Room","pred","gap","link","split"];
+const F = ["ref","town","reg","lat","lon","price","area","bd","ba","park","Terrace","Garden","Balcony","Sea_View","Pool","Duplex","Elevator","Helper_Room","Central_Heating","pred","gap","link","split"];
 const L = D.rows.map(r => Object.fromEntries(F.map((f, i) => [f, r[i]])));
 L.forEach((d, i) => { d.ppm = d.price / d.area; d.st = cls(d.gap);
   const a = Math.sin(i * 12.9898) * 43758.5453, b = Math.sin(i * 78.233) * 12345.678;
   d.jlon = d.lon + ((a - Math.floor(a)) - .5) * .008; d.jlat = d.lat + ((b - Math.floor(b)) - .5) * .008; });
 
+// ---------- governorates (geoBoundaries ADM1) and OSM buildings
+const EN = {"Beyrouth":"Beirut","Mont-Liban":"Mount Lebanon","Liban-Nord":"North","Aakkâr":"Akkar","Keserwan-Jbeil":"Keserwan-Jbeil","Liban-Sud":"South","Nabatîyé":"Nabatieh","Béqaa":"Bekaa","Baalbek-Hermel":"Baalbek-Hermel"};
+const inRing = (x, y, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j];
+  if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+D.gov.features.forEach(f => { f.properties.en = EN[f.properties.shapeName] || f.properties.shapeName;
+  const r = (f.geometry.type === "Polygon" ? f.geometry.coordinates : f.geometry.coordinates[0])[0];
+  f.properties.c = [r.reduce((s, p) => s + p[0], 0) / r.length, r.reduce((s, p) => s + p[1], 0) / r.length]; });
+const govOf = (lon, lat) => { for (const f of D.gov.features) { const g = f.geometry, polys = g.type === "Polygon" ? [g.coordinates] : g.coordinates;
+  if (polys.some(pg => inRing(lon, lat, pg[0]))) return f.properties.en; } return "Other"; };
+const gcache = {}; L.forEach(d => { const key = d.lat + "," + d.lon; d.gov = gcache[key] ??= govOf(d.lon, d.lat); });
+const BLD = D.bld.map((b, i) => { const a = Math.sin(i * 1.7) * 43758.5453, fl = b[0] || Math.round(3 + (a - Math.floor(a)) * 7);
+  const p = b[2]; let cx = 0, cy = 0; p.forEach(q => { cx += q[0]; cy += q[1]; });
+  return {poly:p, h:b[1] || fl * 3.3, c:[cx / p.length, cy / p.length]}; });
+const ZB = 13.4;
+const BR = [[70,110,140],[90,170,160],[235,205,120],[235,140,75],[200,60,50]];   // zoom level where the map switches from town columns to buildings
+const LBLGOV = {"Beirut":[-0.06, 0], "Mount Lebanon":[-0.02, -0.03], "Keserwan-Jbeil":[0.02, 0.02]};
+
 const PMIN = Math.min(...L.map(d => d.price)), PMAX = Math.max(...L.map(d => d.price));
 const S = {layer:"columns", color:"ppm", base:"sat", regions:new Set(Object.keys(RN)), pmin:PMIN, pmax:PMAX,
-           amen:new Set(), status:new Set(["lo","ok","hi"]), town:null, ref:null};
+           amen:new Set(), status:new Set(["lo","ok","hi"]), town:null, ref:null, gov:"on", zoom:8.55};
 
 const PR = [[255,236,170],[246,190,100],[230,120,60],[170,40,40]];
 const DV = [[47,111,176],[150,180,205],[235,235,230],[225,150,120],[192,57,43]];
@@ -103,7 +127,7 @@ function breakdown(d) {
   if (d.reg !== "Beirut") base += C["Region" + d.reg] + C["log(Area_m2):Region" + d.reg] * la;
   const steps = [["Size, rooms, parking & location", Math.exp(base), null]];
   let lv = base;
-  for (const f of ["Sea_View","Pool","Garden","Terrace","Helper_Room","Balcony","Elevator","Duplex"]) {
+  for (const f of ["Sea_View","Pool","Garden","Central_Heating","Helper_Room","Balcony","Elevator","Duplex"]) {
     if (d[f] === 1) { lv += C[f]; steps.push([f.replace("_", " "), Math.exp(lv), Math.exp(C[f])]); }
   }
   return steps;
@@ -123,8 +147,24 @@ function layers() {
     out.push(new deck.GeoJsonLayer({id:"land", data:D.borders, filled:true, stroked:true,
       getFillColor:f => f.properties.name === "Lebanon" ? [34,48,46] : [22,32,40], getLineColor:[255,255,255,60], lineWidthMinPixels:1}));
   }
+  const G = govStats(rows);
+  if (S.gov === "on") out.push(new deck.GeoJsonLayer({id:"gov", data:D.gov, filled:S.zoom < ZB, stroked:true, pickable:false,
+    getFillColor:f => { const g = G[f.properties.en]; return g ? [...colPPM(g.ppm), S.base === "sat" ? 45 : 80] : [70,76,84, S.base === "sat" ? 30 : 90]; },
+    getLineColor:[233,184,102,235], lineWidthMinPixels:1.6, updateTriggers:{getFillColor:[S.base, rows.length]}}));
   const fc = S.color === "ppm" ? (d => colPPM(d.ppm)) : (d => colGap(d.gap));
-  if (S.layer === "columns") {
+  if (S.zoom >= ZB) {
+    const idw = (lon, lat) => { let w = 0, s = 0; for (const t of T) { const dx = (t.lon - lon) * 92.6, dy = (t.lat - lat) * 111, d2 = dx * dx + dy * dy + .02;
+      if (d2 > 9) continue; const ww = Math.sqrt(t.n) / d2 ** 1.5; w += ww; s += ww * t.ppm; } return w ? s / w : null; };
+    BLD.forEach(b => b.ppm = idw(b.c[0], b.c[1]));
+    out.push(new deck.PolygonLayer({id:"bld", data:BLD, getPolygon:d => d.poly, extruded:true, getElevation:d => d.h,
+      getFillColor:d => d.ppm ? ramp(BR, (d.ppm - 1800) / 2200) : [120,126,134], material:{ambient:.42, diffuse:.7, shininess:30}, stroked:false,
+      updateTriggers:{getFillColor:[rows.length]}}));
+    // listings are known only at neighbourhood level: one clickable marker per town centroid
+    out.push(new deck.ScatterplotLayer({id:"towns", data:T, getPosition:d => [d.lon, d.lat, 90], pickable:true, billboard:true,
+      radiusUnits:"pixels", getRadius:d => 7 + Math.sqrt(d.n), stroked:true, lineWidthUnits:"pixels", getLineWidth:2.5,
+      getLineColor:[255,255,255], getFillColor:d => d.town === S.town ? [233,184,102] : [20,33,61,235],
+      parameters:{depthTest:false}, updateTriggers:{getFillColor:[S.town]}}));
+  } else if (S.layer === "columns") {
     out.push(new deck.ColumnLayer({id:"cols", data:T, diskResolution:20, radius:600, extruded:true, pickable:true,
       getPosition:d => [d.lon, d.lat], getElevation:d => d.ppm * 6,
       getFillColor:d => d.town === S.town ? [255,255,255,255] : [...fc(d), 235], material:{ambient:.5, diffuse:.7},
@@ -148,9 +188,21 @@ function layers() {
       colorRange:[[255,236,170],[250,205,120],[246,170,85],[230,120,60],[200,70,45],[150,30,35]]}));
   }
   if (S.town) { const t = T.find(x => x.town === S.town);
-    if (t) out.push(new deck.ScatterplotLayer({id:"ring", data:[t], getPosition:d => [d.lon, d.lat], getRadius:1500,
+    if (t) out.push(new deck.ScatterplotLayer({id:"ring", data:[t], getPosition:d => [d.lon, d.lat], getRadius:S.zoom >= ZB ? 250 : 1500,
       filled:false, stroked:true, getLineColor:[200,150,62], lineWidthMinPixels:3})); }
   return {out, rows, T};
+}
+
+function govStats(rows) { const G = {}; for (const d of rows) { const g = G[d.gov] ??= {n:0, s:0, lo:0}; g.n++; g.s += d.ppm; if (d.st === "lo") g.lo++; }
+  for (const k in G) G[k].ppm = G[k].s / G[k].n; return G; }
+function govLabels(rows) {
+  const el = document.getElementById("glabels");
+  if (S.gov !== "on" || S.zoom >= ZB) { el.innerHTML = ""; return; }
+  let vp = null; try { vp = deckgl.isInitialized && deckgl.getViewports()[0]; } catch (e) { vp = null; }
+  if (!vp) return; const G = govStats(rows);
+  el.innerHTML = D.gov.features.map(f => { const p = f.properties, o = LBLGOV[p.en] || [0, 0], g = G[p.en];
+    const [x, y] = vp.project([p.c[0] + o[0], p.c[1] + o[1], 0]); if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return "";
+    return `<div class="glab ${g ? "" : "none"}" style="left:${x}px;top:${y}px">${esc(p.en)}<small>${g ? usd(g.ppm) + "/m² · " + g.n : "no JSK listings"}</small></div>`; }).join("");
 }
 
 // ---------- panels
@@ -159,7 +211,11 @@ function right(rows, T) {
   const t = S.town && T.find(x => x.town === S.town);
   if (!t) {
     const regs = D.region.slice().sort((a, b) => b[1] - a[1]), mx = regs[0][1];
-    el.innerHTML = `<div class="lbl" style="margin-top:0">FROM R · aggregate(Price_m2 ~ Region)</div>
+    const G = govStats(rows), gl = ["Beirut","Mount Lebanon","Keserwan-Jbeil","North","Akkar","Bekaa","Baalbek-Hermel","South","Nabatieh"];
+    el.innerHTML = `<div class="lbl" style="margin-top:0">GOVERNORATES · LISTINGS SHOWN</div>
+      <div class="h">By governorate</div>
+      <div style="margin:6px 0 4px">${gl.map(g => `<div class="row" style="cursor:default"><span>${g}</span><span>${G[g] ? usd(G[g].ppm) + "/m² · " + G[g].n : '<span class="muted">no JSK listings</span>'}</span></div>`).join("")}</div>
+      <div class="lbl">FROM R · aggregate(Price_m2 ~ Region)</div>
       <div class="h">Average asking price per m²</div>
       <div class="bars" style="margin-top:8px">${regs.map(([r, v]) => `<div><span>${RN[r]}</span><i style="width:${(v / mx * 100).toFixed(0)}%;${r === "Beirut" ? "background:#C8963E" : ""}"></i><span style="text-align:right">${usd(v)}</span></div>`).join("")}</div>
       <p class="muted" style="font-size:12.5px;margin:12px 0 0">Click a town on the map (3D columns or points) to see its listings, how each compares with MODEL 6, and how the model builds each price.</p>`;
@@ -199,9 +255,12 @@ function bottom(rows) {
 }
 function legend() {
   const el = document.getElementById("legend");
-  const what = {columns:"column height = avg price / m² of the town", hex:"hexagon height = number of listings",
+  const what = {columns:(S.zoom >= ZB ? "buildings: colour = nearby JSK avg price / m²" : "column height = avg price / m² of the town"), hex:"hexagon height = number of listings",
                 points:"dot size = asking price", heat:"heat = average price / m²"}[S.layer];
-  if (S.color === "ppm" || S.layer === "heat")
+  if (S.zoom >= ZB)
+    el.innerHTML = `<div style="height:8px;border-radius:4px;background:linear-gradient(90deg,${BR.map(c => `rgb(${c})`).join(",")})"></div>
+      <div style="display:flex;justify-content:space-between" class="muted"><span>$1,800 / m²</span><span>OSM buildings · colour = nearby JSK avg</span><span>$4,000+</span></div>`;
+  else if (S.color === "ppm" || S.layer === "heat")
     el.innerHTML = `<div style="height:8px;border-radius:4px;background:linear-gradient(90deg,${PR.map(c => `rgb(${c})`).join(",")})"></div>
       <div style="display:flex;justify-content:space-between" class="muted"><span>$700 / m²</span><span>${what}</span><span>$4,500+</span></div>`;
   else if (S.layer === "points")
@@ -234,22 +293,30 @@ document.getElementById("subtitle").textContent = `Apartments for sale · Lebano
 
 // ---------- deck
 const tip = document.getElementById("tip");
+const HOME = {longitude:35.86, latitude:33.92, zoom:8.55, pitch:45, bearing:-12, maxPitch:75};
+const BEIRUT = {longitude:35.5198, latitude:33.8858, zoom:15.2, pitch:58, bearing:-30, maxPitch:75};
 const deckgl = new deck.Deck({parent:document.getElementById("map"),
-  initialViewState:{longitude:35.70, latitude:33.90, zoom:9.3, pitch:55, bearing:-22, maxPitch:75},
-  controller:true, layers:[],
+  initialViewState:HOME,
+  onViewStateChange:({viewState}) => { const was = S.zoom >= ZB; S.zoom = viewState.zoom; if ((S.zoom >= ZB) !== was) draw(); else govLabels(filtered()); },
+  onAfterRender:() => { if (!S._lbl) { S._lbl = 1; govLabels(filtered()); } },
+  controller:true, layers:[], pickingRadius:6,
   onHover:({object, x, y, layer}) => {
     let t = "";
-    if (object && layer && layer.id === "cols") t = `<b>${esc(object.town)}</b> · ${object.n} listings<br>${usd(object.ppm)} / m² · gap ${pct(object.gap)}`;
+    if (object && layer && (layer.id === "cols" || layer.id === "towns")) t = `<b>${esc(object.town)}</b> · ${object.n} listings<br>${usd(object.ppm)} / m² · gap ${pct(object.gap)}`;
     else if (object && layer && layer.id === "pts") t = `<b>${esc(object.town)}</b> · ${object.area} m²<br>${usd(object.price)} · model ${usd(object.pred)} (${pct(object.gap)})`;
     else if (object && layer && layer.id === "hex") t = `${object.count ?? object.points?.length ?? ""} listings<br>${S.color === "ppm" ? "avg " + usd(object.colorValue) + " / m²" : "avg gap " + pct(object.colorValue)}`;
     if (!t) { tip.style.display = "none"; return; }
     tip.innerHTML = t; tip.style.display = "block"; tip.style.left = Math.min(x + 14, innerWidth - 230) + "px"; tip.style.top = (y + 14) + "px"; },
   onClick:({object, layer}) => {
     if (!object || !layer) return;
-    if (layer.id === "cols") { S.town = object.town; S.ref = null; draw(); }
+    if ((layer.id === "cols" || layer.id === "towns")) { S.town = object.town; S.ref = null; draw(); }
     if (layer.id === "pts") { S.town = object.town; S.ref = object.ref; draw(); }
   }});
-function draw() { const {out, rows, T} = layers(); deckgl.setProps({layers:out}); right(rows, T); bottom(rows); legend(); }
+function draw() { const {out, rows, T} = layers(); deckgl.setProps({layers:out}); right(rows, T); bottom(rows); legend(); govLabels(rows); }
+function fly(v) { deckgl.setProps({initialViewState:{...v, transitionDuration:3000, transitionInterpolator:new deck.FlyToInterpolator()}}); }
+document.getElementById("flyBeirut").onclick = () => fly(BEIRUT);
+document.getElementById("flyHome").onclick = () => fly(HOME);
+seg("govSeg", "gov");
 draw();
 }
 </script></body></html>

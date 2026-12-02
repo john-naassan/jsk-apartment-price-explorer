@@ -29,6 +29,10 @@ str(apt)
 #################### 2. PRE-PROCESSING ####################
 # 2.1 Listings classified as apartments but described as houses / villas / land
 wrong_type=grepl("house|villa|land|building", apt$Title, ignore.case=TRUE)
+# apartments that only mention "Saifi Village" or that are an apartment / duplex / triplex "in a ... building" are kept
+keep_back=grepl("saifi village", apt$Title, ignore.case=TRUE) |
+          grepl("(apartment|duplex|triplex).*building", apt$Title, ignore.case=TRUE)
+wrong_type=wrong_type & !keep_back
 sum(wrong_type)
 apt=apt[!wrong_type, ]
 n_type=nrow(apt)
@@ -145,19 +149,19 @@ par(mfrow=c(2,2)); plot(lm.fit4); par(mfrow=c(1,1))
 # Distance and Region measure the same thing (location): each region covers a fixed distance band
 # from Beirut. We keep Region (adjusted R2 0.822 with Region only vs 0.732 with distance only)
 # and remove Dist_Beirut_km. Insignificant predictors in MODEL 4 (p>0.05) are also removed:
-# Furnished, Mountain_View, Generator, Central_Heating, Renovated, New_Building.
+# Furnished, Terrace, Mountain_View, Generator, Renovated, New_Building.
 aggregate(Dist_Beirut_km~Region, data=apt, range)
 
 # MODEL 5: reduced log-log model
-lm.fit5=lm(log(Price_USD)~log(Area_m2)+Bedrooms+Bathrooms+Region+Terrace+Garden+Balcony+Sea_View+
-             Parking_Spaces+Pool+Duplex+Elevator+Helper_Room, data=train)
+lm.fit5=lm(log(Price_USD)~log(Area_m2)+Bedrooms+Bathrooms+Region+Garden+Balcony+Sea_View+
+             Parking_Spaces+Pool+Duplex+Elevator+Central_Heating+Helper_Room, data=train)
 summary(lm.fit5)
 vif(lm.fit5)
 pred5=exp(predict(lm.fit5, val))
 
 # MODEL 6: MODEL 5 + interaction log(Area) x Region (does the price of extra m2 differ by region?)
-lm.fit6=lm(log(Price_USD)~log(Area_m2)*Region+Bedrooms+Bathrooms+Terrace+Garden+Balcony+Sea_View+
-             Parking_Spaces+Pool+Duplex+Elevator+Helper_Room, data=train)
+lm.fit6=lm(log(Price_USD)~log(Area_m2)*Region+Bedrooms+Bathrooms+Garden+Balcony+Sea_View+
+             Parking_Spaces+Pool+Duplex+Elevator+Central_Heating+Helper_Room, data=train)
 summary(lm.fit6)
 anova(lm.fit5, lm.fit6)
 pred6=exp(predict(lm.fit6, val))
