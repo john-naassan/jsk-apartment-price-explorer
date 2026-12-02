@@ -46,6 +46,8 @@ a{color:#E9C27D}
   <div class="seg" id="colorSeg"><button data-v="ppm" class="on">Price / m²</button><button data-v="gap">Gap vs model</button></div>
   <div class="lbl">BASEMAP</div>
   <div class="seg" id="baseSeg"><button data-v="sat" class="on">Satellite</button><button data-v="dark">Dark</button></div>
+  <div class="lbl">3D BUILDINGS (ALL TOWNS)</div>
+  <div class="seg" id="b3dSeg"><button data-v="on" class="on">On</button><button data-v="off">Off</button></div>
   <div class="lbl">BOUNDARIES</div>
   <div class="seg" id="govSeg"><button data-v="on" class="on">Governorates</button><button data-v="off">Off</button></div>
   <div class="lbl">3D BUILDINGS · FLY TO A TOWN</div>
@@ -61,7 +63,8 @@ a{color:#E9C27D}
 <div id="bottom" class="glass"></div>
 <div id="legend" class="glass"></div>
 <div id="glabels"></div><div id="tip"></div>
-<script src="https://unpkg.com/deck.gl@9.1.14/dist.min.js"></script>
+<script src="https://unpkg.com/deck.gl@9.4.2/dist.min.js"></script>
+<script src="https://unpkg.com/@loaders.gl/mvt@4.4.3/dist/dist.min.js"></script>
 <script>
 {
 const D = __PAYLOAD__;
@@ -103,7 +106,8 @@ const LBLGOV = {"Beirut":[-0.06, 0], "Mount Lebanon":[-0.02, -0.03], "Keserwan-J
 
 const PMIN = Math.min(...L.map(d => d.price)), PMAX = Math.max(...L.map(d => d.price));
 const S = {layer:"columns", color:"ppm", base:"sat", regions:new Set(Object.keys(RN)), pmin:PMIN, pmax:PMAX,
-           amen:new Set(), status:new Set(["lo","ok","hi"]), town:null, ref:null, gov:"on", zoom:8.55};
+           amen:new Set(), status:new Set(["lo","ok","hi"]), town:null, ref:null, gov:"on", b3d:"on", zoom:8.55};
+const B3 = () => S.b3d === "on" && S.zoom >= ZB;
 
 const PR = [[255,236,170],[246,190,100],[230,120,60],[170,40,40]];
 const DV = [[47,111,176],[150,180,205],[235,235,230],[225,150,120],[192,57,43]];
@@ -136,6 +140,14 @@ function breakdown(d) {
 }
 
 // ---------- layers
+function townMarkers(T) {
+  // listings are known only at neighbourhood level: one clickable marker per town centroid
+  return new deck.ScatterplotLayer({id:"towns", data:T, getPosition:d => [d.lon, d.lat, 90], pickable:true, billboard:true,
+      radiusUnits:"pixels", getRadius:d => 7 + Math.sqrt(d.n), stroked:true, lineWidthUnits:"pixels", getLineWidth:2.5,
+      getLineColor:[255,255,255], getFillColor:d => d.town === S.town ? [233,184,102] : [20,33,61,235],
+      parameters:{depthTest:false}, updateTriggers:{getFillColor:[S.town]}});
+}
+
 function layers() {
   const rows = filtered(), T = towns(rows), out = [];
   if (S.base === "sat") {
@@ -154,14 +166,16 @@ function layers() {
     getFillColor:f => { const g = G[f.properties.en]; return g ? [...colPPM(g.ppm), S.base === "sat" ? 45 : 80] : [70,76,84, S.base === "sat" ? 30 : 90]; },
     getLineColor:[233,184,102,235], lineWidthMinPixels:1.6, updateTriggers:{getFillColor:[S.base, rows.length]}}));
   const fc = S.color === "ppm" ? (d => colPPM(d.ppm)) : (d => colGap(d.gap));
-  if (S.zoom >= ZB) {
+  if (B3()) {
     const idw = (lon, lat) => { let w = 0, s = 0; for (const t of T) { const dx = (t.lon - lon) * 92.6, dy = (t.lat - lat) * 111, d2 = dx * dx + dy * dy + .02;
       if (d2 > 9) continue; const ww = Math.sqrt(t.n) / d2 ** 1.5; w += ww; s += ww * t.ppm; } return w ? s / w : null; };
     const bcol = ppm => ppm ? ramp(BR, (ppm - 1000) / 3000) : [118,124,132];
     const fkey = rows.length + "|" + [...S.regions].join() + S.pmin + "-" + S.pmax + [...S.amen].join() + [...S.status].join();
     if (!S.mvtFail) {
       // every building in Lebanon from OpenStreetMap, via the free OpenFreeMap vector tiles (no API key)
-      out.push(new deck.MVTLayer({id:"bld-mvt", data:OFM, minZoom:13, maxZoom:14, binary:false, pickable:false, loadOptions:{worker:false},
+      out.push(new deck.MVTLayer({id:"bld-mvt", data:OFM, minZoom:13, maxZoom:14, binary:false, pickable:false,
+        // parse tiles on the main thread with the full MVT loader (no web worker needed inside Streamlit's iframe)
+        loaders:[(window.loaders && window.loaders.MVTLoader) || undefined].filter(Boolean), loadOptions:{worker:false},
         onTileError:() => { S.tileErr = (S.tileErr || 0) + 1; if (S.tileErr > 4 && !S.mvtFail) { S.mvtFail = true; draw(); } },
         updateTriggers:{renderSubLayers:[fkey]},
         renderSubLayers:p => {
@@ -179,11 +193,9 @@ function layers() {
         getFillColor:d => bcol(d.ppm), material:{ambient:.42, diffuse:.7, shininess:30}, stroked:false,
         updateTriggers:{getFillColor:[fkey]}}));
     }
-    // listings are known only at neighbourhood level: one clickable marker per town centroid
-    out.push(new deck.ScatterplotLayer({id:"towns", data:T, getPosition:d => [d.lon, d.lat, 90], pickable:true, billboard:true,
-      radiusUnits:"pixels", getRadius:d => 7 + Math.sqrt(d.n), stroked:true, lineWidthUnits:"pixels", getLineWidth:2.5,
-      getLineColor:[255,255,255], getFillColor:d => d.town === S.town ? [233,184,102] : [20,33,61,235],
-      parameters:{depthTest:false}, updateTriggers:{getFillColor:[S.town]}}));
+    out.push(townMarkers(T));
+  } else if (S.zoom >= ZB) {
+    out.push(townMarkers(T));
   } else if (S.layer === "columns") {
     out.push(new deck.ColumnLayer({id:"cols", data:T, diskResolution:20, radius:600, extruded:true, pickable:true,
       getPosition:d => [d.lon, d.lat], getElevation:d => d.ppm * 6,
@@ -215,9 +227,17 @@ function layers() {
 
 function govStats(rows) { const G = {}; for (const d of rows) { const g = G[d.gov] ??= {n:0, s:0, lo:0}; g.n++; g.s += d.ppm; if (d.st === "lo") g.lo++; }
   for (const k in G) G[k].ppm = G[k].s / G[k].n; return G; }
+function hint() {
+  let h = document.getElementById("b3dHint");
+  if (!h) { h = document.createElement("div"); h.id = "b3dHint"; h.className = "glass";
+    h.style.cssText = "left:50%;top:16px;transform:translateX(-50%);padding:8px 14px;font-size:13px;z-index:3";
+    document.body.appendChild(h); }
+  h.style.display = S.b3d === "on" && S.zoom < ZB ? "block" : "none";
+  h.textContent = "3D buildings are on: zoom in or choose a town to see every building in 3D";
+}
 function govLabels(rows) {
   const el = document.getElementById("glabels");
-  if (S.gov !== "on" || S.zoom >= ZB) { el.innerHTML = ""; return; }
+  if (S.gov !== "on" || S.zoom >= ZB) { el.innerHTML = ""; hint(); return; }
   let vp = null; try { vp = deckgl.isInitialized && deckgl.getViewports()[0]; } catch (e) { vp = null; }
   if (!vp) return; const G = govStats(rows);
   el.innerHTML = D.gov.features.map(f => { const p = f.properties, o = LBLGOV[p.en] || [0, 0], g = G[p.en];
@@ -277,11 +297,11 @@ function bottom(rows) {
 }
 function legend() {
   const el = document.getElementById("legend");
-  const what = {columns:(S.zoom >= ZB ? "buildings: colour = nearby JSK avg price / m²" : "column height = avg price / m² of the town"), hex:"hexagon height = number of listings",
+  const what = {columns:(B3() ? "buildings: colour = nearby JSK avg price / m²" : "column height = avg price / m² of the town"), hex:"hexagon height = number of listings",
                 points:"dot size = asking price", heat:"heat = average price / m²"}[S.layer];
-  if (S.zoom >= ZB)
+  if (B3())
     el.innerHTML = `<div style="height:8px;border-radius:4px;background:linear-gradient(90deg,${BR.map(c => `rgb(${c})`).join(",")})"></div>
-      <div style="display:flex;justify-content:space-between" class="muted"><span>$1,000 / m²</span><span>OSM buildings · colour = nearby JSK avg (grey = no JSK town nearby)</span><span>$4,000+</span></div>`;
+      <div style="display:flex;justify-content:space-between" class="muted"><span>$1,000 / m²</span><span style="margin:0 8px">OSM buildings · colour = nearby JSK avg (grey = no JSK town nearby)</span><span>$4,000+</span></div>`;
   else if (S.color === "ppm" || S.layer === "heat")
     el.innerHTML = `<div style="height:8px;border-radius:4px;background:linear-gradient(90deg,${PR.map(c => `rgb(${c})`).join(",")})"></div>
       <div style="display:flex;justify-content:space-between" class="muted"><span>$700 / m²</span><span>${what}</span><span>$4,500+</span></div>`;
@@ -334,7 +354,7 @@ const deckgl = new deck.Deck({parent:document.getElementById("map"),
     if ((layer.id === "cols" || layer.id === "towns")) { S.town = object.town; S.ref = null; draw(); }
     if (layer.id === "pts") { S.town = object.town; S.ref = object.ref; draw(); }
   }});
-function draw() { const {out, rows, T} = layers(); deckgl.setProps({layers:out}); right(rows, T); bottom(rows); legend(); govLabels(rows); }
+function draw() { const {out, rows, T} = layers(); deckgl.setProps({layers:out}); right(rows, T); bottom(rows); legend(); govLabels(rows); hint(); }
 function fly(v) { deckgl.setProps({initialViewState:{...v, transitionDuration:3000, transitionInterpolator:new deck.FlyToInterpolator()}}); }
 const flyTo = t => fly({longitude:t.lon, latitude:t.lat - 0.004, zoom:15.4, pitch:58, bearing:-30, maxPitch:75});
 { const sel = document.getElementById("flyTown"), byG = {};
@@ -345,7 +365,7 @@ const flyTo = t => fly({longitude:t.lon, latitude:t.lat - 0.004, zoom:15.4, pitc
   sel.onchange = () => { const v = sel.value; if (!v) return; const t = L.find(d => d.town === v); S.town = v; S.ref = null; draw(); flyTo(t); };
   window.__flyTown = v => { const t = L.find(d => d.town === v); if (t) { S.town = v; draw(); flyTo(t); } }; }
 document.getElementById("flyHome").onclick = () => fly(HOME);
-seg("govSeg", "gov");
+seg("govSeg", "gov"); seg("b3dSeg", "b3d");
 draw();
 }
 </script></body></html>
