@@ -26,7 +26,7 @@ def find_folder(marker):
     """Folder that contains `marker`, wherever it was uploaded in the repository."""
     hits = sorted(HERE.rglob(marker), key=lambda p: len(p.parts))
     if marker == "atlas.html":   # if several copies were uploaded, use the newest version of the map
-        hits = sorted(hits, key=lambda p: ("glowing coast" not in p.read_text(errors="ignore"), len(p.parts)))
+        hits = sorted(hits, key=lambda p: ("price zones" not in p.read_text(errors="ignore"), len(p.parts)))
     if not hits:
         st.error(f"Could not find **{marker}** in the repository. Upload the `r_outputs` and `assets` folders "
                  f"(or their files) to GitHub.")
@@ -34,13 +34,24 @@ def find_folder(marker):
     return hits[0].parent
 
 
-R = find_folder("apartments.csv")
+R = find_folder("zone_price.csv")
 A = find_folder("atlas.html")
 NAVY, GOLD, MUTE, INK = "#14213D", "#C8963E", "#97A3B6", "#E8ECF2"
 GREEN, RED, BLUE = "#3BA776", "#D0563F", "#2F6FB0"
-REGION_NAMES = {"Beirut": "Beirut", "Baabda_Aley": "Baabda & Aley", "El Metn": "Metn",
-                "Kesrouane": "Kesrouane", "Jbeil": "Jbeil", "North": "North"}
-AMENITIES = ["Sea_View", "Pool", "Garden", "Terrace", "Helper_Room", "New_Building", "Balcony", "Elevator", "Duplex"]   # MODEL 6 features
+ZONES = {"B01": "Downtown & Saifi", "B02": "Ras Beirut & Raouche", "B03": "Achrafieh, Hamra & Verdun",
+         "B04": "Mar Elias & Tariq El Jdideh", "M01": "Dekwaneh, Jdeideh & Sin El Fil", "M02": "Antelias, Dbayeh & Naccache",
+         "M03": "Broummana, Baabdat & Hazmieh", "M04": "Mansourieh & upper Metn", "S01": "Hadath, Ain El Remmaneh & Choueifat",
+         "S02": "Aramoun, Bchamoun & Blaybel", "U01": "Aley & Bhamdoun", "K01": "Jounieh, Kaslik & Zouk",
+         "K02": "Keserwan hills (Adma, Ghazir, Ballouneh)", "K03": "Upper Keserwan (Faytroun, Mayrouba)",
+         "J01": "Jbeil coast (Jbeil, Halat, Blat)", "J02": "Upper Jbeil (Gherfine, Bchelli)", "N01": "Batroun",
+         "N02": "Koura & Chekka"}
+ZL = lambda z: f"{z} · {ZONES.get(z, z)}"
+BINARY = [("sea_view", "Sea view"), ("pool", "Pool"), ("helper_room", "Helper room"), ("storage_unit", "Storage unit"),
+          ("balcony", "Balcony"), ("mountain_view", "Mountain view")]          # binary predictors in MODEL 6
+FURN = {"unfurnished": "Unfurnished", "unfinished": "Unfinished (off-plan / under construction)",
+        "basic": "Furnished · basic", "standard": "Furnished · standard", "high-end": "Furnished · high-end"}
+SUBTYPE = {"standard apartment": "Standard apartment", "duplex": "Duplex", "triplex": "Triplex", "penthouse": "Penthouse"}
+LA, LAB, LT, LG = "log(indoor_area_m2)", "log(indoor_area_m2):beirut", "log(terrace_area_m2 + 1)", "log(garden_area_m2 + 1)"
 
 st.markdown(f"""<style>
 #MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stSidebarCollapsedControl"] {{display:none;}}
@@ -71,6 +82,7 @@ iframe[title="st.iframe"] {{height:100vh !important; width:100% !important; bord
 </style>""", unsafe_allow_html=True)
 
 
+
 # ================================================================ load R outputs
 @st.cache_data
 def load():
@@ -82,8 +94,10 @@ def load():
     o["comp"] = pd.read_csv(R / "model_comparison.csv", index_col=0)
     o["part"] = pd.read_csv(R / "partition.csv").iloc[0]
     o["clean"] = pd.read_csv(R / "cleaning.csv")
+    o["nout"] = int(pd.read_csv(R / "outliers.csv").n_outliers.iloc[0])
     o["sumprice"] = pd.read_csv(R / "summary_price.csv")
-    o["region"] = pd.read_csv(R / "region_price.csv")
+    o["zone"] = pd.read_csv(R / "zone_price.csv")
+    o["furn"] = pd.read_csv(R / "furnishing_price.csv")
     o["cor"] = pd.read_csv(R / "correlations.csv", index_col=0)
     o["vif4"] = pd.read_csv(R / "vif_model4.csv", index_col=0)
     o["vif5"] = pd.read_csv(R / "vif_model5.csv", index_col=0)
@@ -92,7 +106,9 @@ def load():
     o["summary6"] = (R / "summary_model6.txt").read_text()
     o["summary4"] = (R / "summary_model4.txt").read_text()
     o["rcode"] = (R / "JSK_Project.R").read_text()
-
+    links = A / "listing_links.csv"   # page addresses on jskre.com (not used in the model)
+    o["apt"]["link"] = o["apt"].ref.map(pd.read_csv(links).set_index("ref").link) if links.exists() else ""
+    o["apt"]["link"] = o["apt"]["link"].fillna("")
     return o
 
 
@@ -103,21 +119,29 @@ LOW, HIGH = (np.exp(-fit.sigma) - 1) * 100, (np.exp(fit.sigma) - 1) * 100   # on
 mape = o["comp"].loc["MODEL6", "MAPE"]
 
 
-# ================================================================ 1. the atlas (layout A)
+def zone_effect(z, area):
+    """log difference vs B03 (central Beirut) at a given indoor area, from MODEL 6"""
+    v = b.get("price_zone" + z, 0.0)
+    if not z.startswith("B"):
+        v -= b[LAB] * np.log(area)      # the Beirut slope term does not apply outside Beirut
+    return v
+
+
+# ================================================================ 1. the atlas
 @st.cache_data
 def atlas_html():
-    cols = ["Ref", "Town", "Region", "Latitude", "Longitude", "Price_USD", "Area_m2", "Bedrooms", "Bathrooms",
-            "Parking_Spaces", "Terrace", "Garden", "Balcony", "Sea_View", "Pool", "Duplex", "Elevator", "Helper_Room", "New_Building", "Penthouse",
-            "Predicted", "Gap_pct", "Link", "Split"]
+    cols = ["ref", "town", "price_zone", "latitude", "longitude", "price", "indoor_area_m2", "bedrooms", "bathrooms",
+            "parking_spaces", "terrace_area_m2", "garden_area_m2", "balcony", "sea_view", "mountain_view", "pool",
+            "helper_room", "storage_unit", "property_subtype", "furnishing", "beirut", "Predicted", "Gap_pct", "link", "Split"]
     d = apt[cols].copy()
-    d["Latitude"], d["Longitude"] = d.Latitude.round(5), d.Longitude.round(5)
+    d["latitude"], d["longitude"] = d.latitude.round(5), d.longitude.round(5)
     d["Predicted"], d["Gap_pct"] = d.Predicted.round(0), d.Gap_pct.round(1)
-    d["Link"] = d.Link.str.replace("https://www.jskre.com/properties/", "", regex=False)
-    num = [c for c in cols if c not in ("Ref", "Town", "Region", "Link", "Split")]
+    txt = ("ref", "town", "price_zone", "property_subtype", "furnishing", "link", "Split")
+    num = [c for c in cols if c not in txt]
     d[num] = d[num].astype(float)
     payload = {"rows": d.values.tolist(), "coef": b.to_dict(), "mape": float(mape), "adjr2": float(fit.Adj_R2),
-               "low": float(LOW), "high": float(HIGH),
-               "region": o["region"][["Region", "Price_m2"]].values.tolist(),
+               "low": float(LOW), "high": float(HIGH), "zones": ZONES,
+               "region": o["zone"][["price_zone", "price_m2"]].values.tolist(),
                "borders": json.loads((A / "lebanon_borders.json").read_text()),
                # governorate boundaries: geoBoundaries LBN ADM1 (gbOpen); buildings: (c) OpenStreetMap contributors (ODbL)
                "gov": json.loads((A / "lebanon_governorates.geojson").read_text()),
@@ -146,6 +170,7 @@ def pct(x):
     return (np.exp(x) - 1) * 100
 
 
+
 # ================================================================ 2. R results
 st.markdown('<div class="sec"><h2>R results</h2><div class="sub">Everything below is read from the files written by '
             '<code>JSK_Project.R</code> (section 8). Nothing is re-estimated in Python.</div></div>', unsafe_allow_html=True)
@@ -160,38 +185,50 @@ with mid:
         left, right = st.columns([11, 9], gap="large")
         with left:
             c1, c2 = st.columns(2)
-            reg = c1.selectbox("Region", list(REGION_NAMES), format_func=REGION_NAMES.get)
-            sqm = c2.number_input("Area (m²)", 40, 1500, 200, step=10)
+            zone = c1.selectbox("Price zone", list(ZONES), index=list(ZONES).index("B03"), format_func=ZL)
+            sqm = c2.number_input("Indoor area (m²)", 40, 1500, 200, step=10)
             nb = c1.number_input("Bedrooms", 1, 8, 3)
             nba = c2.number_input("Bathrooms", 1, 8, 3)
-            park = c1.number_input("Parking spaces", 0, 6, 2)
+            park = c1.number_input("Parking spaces", 0, 7, 2)
+            furn = c2.selectbox("Condition / furnishing", list(FURN), format_func=FURN.get)
+            sub = c1.selectbox("Apartment type", list(SUBTYPE), format_func=SUBTYPE.get)
+            ter = c2.number_input("Terrace (m², 0 = none)", 0, 600, 0, step=10)
+            gar = c1.number_input("Garden (m², 0 = none)", 0, 2500, 0, step=10)
             st.markdown("Features")
-            fc = st.columns(4)
-            feats = {f: int(fc[i % 4].checkbox(f.replace("_", " "), value=f in ("Balcony", "Elevator"), key="v_" + f))
-                     for i, f in enumerate(AMENITIES)}
+            fc = st.columns(3)
+            feats = {f: int(fc[i % 3].checkbox(n, value=f == "storage_unit", key="v_" + f)) for i, (f, n) in enumerate(BINARY)}
         # design vector in the same order as R's coefficients
         la = np.log(sqm)
         x = pd.Series(0.0, index=b.index)
-        x["(Intercept)"], x["log(Area_m2)"] = 1, la
-        x["Bedrooms"], x["Bathrooms"], x["Parking_Spaces"] = nb, nba, park
+        x["(Intercept)"], x[LA], x[LAB] = 1, la, la * zone.startswith("B")
+        x["bedrooms"], x["bathrooms"], x["parking_spaces"] = nb, nba, park
+        x[LT], x[LG] = np.log(ter + 1), np.log(gar + 1)
+        if zone != "B03":
+            x["price_zone" + zone] = 1
+        if furn != "unfurnished":
+            x["furnishing" + furn] = 1
+        if sub != "standard apartment":
+            x["property_subtype" + sub] = 1
         for f, v in feats.items():
             x[f] = v
-        if reg != "Beirut":
-            x["Region" + reg], x["log(Area_m2):Region" + reg] = 1, la
         V = o["vcov"].loc[b.index, b.index].values
         yhat = float(x @ b)
         se_pred = np.sqrt(fit.sigma ** 2 + float(x.values @ V @ x.values))
         est, lo, hi = np.exp(yhat), np.exp(yhat - fit.t_crit * se_pred), np.exp(yhat + fit.t_crit * se_pred)
-        base = yhat - sum(b[f] * v for f, v in feats.items())
+        extras = [(n, b[f]) for f, n in BINARY if feats[f]]
+        if ter: extras.append((f"Terrace {ter} m²", b[LT] * np.log(ter + 1)))
+        if gar: extras.append((f"Garden {gar} m²", b[LG] * np.log(gar + 1)))
+        if furn != "unfurnished": extras.append((FURN[furn], b["furnishing" + furn]))
+        if sub != "standard apartment": extras.append((SUBTYPE[sub], b["property_subtype" + sub]))
+        base = yhat - sum(v for _, v in extras)
         with right:
             pos = (yhat - np.log(lo)) / (np.log(hi) - np.log(lo)) * 100
-            steps = "".join(f"<div><span>× {np.exp(b[f]):.3f} {f.replace('_', ' ')}</span><b>{pct(b[f]):+.1f}%</b></div>"
-                            for f, v in feats.items() if v)
-            st.markdown(f"""<div class="valbox"><div class="s">MODEL 6 estimate · {REGION_NAMES[reg]}, {sqm} m²</div>
-              <div class="p">${est:,.0f}</div><div class="s">${est / sqm:,.0f} per m²</div>
+            steps = "".join(f"<div><span>× {np.exp(v):.3f} {n}</span><b>{pct(v):+.1f}%</b></div>" for n, v in extras)
+            st.markdown(f"""<div class="valbox"><div class="s">MODEL 6 estimate · {ZL(zone)}, {sqm} m²</div>
+              <div class="p">${est:,.0f}</div><div class="s">${est / sqm:,.0f} per indoor m²</div>
               <div class="rng"><div class="dot" style="left:{pos:.0f}%"></div></div>
               <div class="rlab"><span>${lo:,.0f}</span><span>95% prediction interval</span><span>${hi:,.0f}</span></div>
-              <div class="bd" style="margin-top:16px"><div><span>Size, rooms, parking & location</span><b>${np.exp(base):,.0f}</b></div>{steps}</div>
+              <div class="bd" style="margin-top:16px"><div><span>Size, rooms, parking & location (unfurnished, no extras)</span><b>${np.exp(base):,.0f}</b></div>{steps}</div>
               </div>""", unsafe_allow_html=True)
         interp(f"We are 95% confident that an apartment with these characteristics would be listed between "
                f"<b>${lo:,.0f}</b> and <b>${hi:,.0f}</b>. The interval uses R's coefficients, R's variance–covariance "
@@ -205,47 +242,53 @@ with mid:
         a, bb = st.columns([3, 2])
         a.dataframe(cl, hide_index=True, use_container_width=True)
         bb.markdown(f'<div class="card"><b class="v">{cl.Rows.iloc[-1]:,}</b><span>apartments used for modelling, '
-                    f'from {cl.Rows.iloc[0]:,} raw listings</span></div>', unsafe_allow_html=True)
-        interp("Listings whose title says house, villa, land or building are not apartments and were removed. "
-               "Rows with missing values were removed with <code>na.omit</code> (Topic 2), and outliers were removed "
-               "with the 1.5×IQR rule on log(price per m²), because price per m² is right-skewed.")
+                    f'from {cl.Rows.iloc[0]:,} listings collected</span></div>', unsafe_allow_html=True)
+        interp(f"Every listing was audited against its live or saved JSK page (December 2026). 7 listings were removed because "
+               f"their pages were unavailable, so price and room counts could not be verified, and 221 because at least one "
+               f"field was blank or unknown. Price, bedrooms and bathrooms follow the advertised JSK summary, and "
+               f"<code>indoor_area_m2</code> uses the stated indoor area, so terraces and gardens are measured separately. "
+               f"The 1.5×IQR rule on log(price per m²) flags {o['nout']} listings, mostly in Downtown Beirut (B01) or large "
+               f"high-end units. Because every one was verified, they are real asking prices and were kept; "
+               f"<code>price_zone</code> captures the Downtown premium.")
         sp = o["sumprice"].set_index("Statistic")
         st.markdown("##### Asking price")
         st.image(str(R / "plot_hist.png"), use_container_width=True)
-        interp(f"On average an apartment is listed at <b>${sp.loc['Mean', 'Price_USD']:,.0f}</b>, and prices typically "
-               f"deviate by <b>${sp.loc['SD', 'Price_USD']:,.0f}</b> from the mean. 25% of apartments ask up to "
-               f"${sp.loc['1st Qu.', 'Price_USD']:,.0f} and 25% ask more than ${sp.loc['3rd Qu.', 'Price_USD']:,.0f}. "
+        interp(f"On average an apartment is listed at <b>${sp.loc['Mean', 'price']:,.0f}</b>, and prices typically "
+               f"deviate by <b>${sp.loc['SD', 'price']:,.0f}</b> from the mean. 25% of apartments ask up to "
+               f"${sp.loc['1st Qu.', 'price']:,.0f} and 25% ask more than ${sp.loc['3rd Qu.', 'price']:,.0f}. "
                f"The histogram of price is strongly right-skewed, while log(price) is close to bell-shaped. This is why "
                f"the models use log(price).")
         st.image(str(R / "plot_qq.png"), use_container_width=True)
         interp("The Q-Q plot of price bends away from the line at both tails, so price is not normal. "
                "log(price) follows the line closely, which confirms the log transformation.")
-        st.markdown("##### Price per m² by region, furnishing and sea view")
+        st.markdown("##### Price per m² by price zone, furnishing and sea view")
         st.image(str(R / "plot_boxplots.png"), use_container_width=True)
-        rg = o["region"].copy()
-        rg["Region"] = rg.Region.map(REGION_NAMES)
-        rg = rg.sort_values("Price_m2", ascending=False)
-        interp(f"The region boxplots are clearly shifted, so price per m² is associated with region. Beirut averages "
-               f"<b>${rg.Price_m2.iloc[0]:,.0f}</b> per m², against ${rg.Price_m2.iloc[1]:,.0f} in "
-               f"{rg.Region.iloc[1]} and ${rg.Price_m2.iloc[-1]:,.0f} in {rg.Region.iloc[-1]}. The sea-view boxes are "
-               f"also shifted up. The furnishing boxes are almost aligned, which is consistent with Furnished not being "
-               f"significant in the regression.")
-        st.dataframe(rg.rename(columns={"Price_m2": "Avg price per m² ($)"}), hide_index=True, use_container_width=True,
-                     column_config={"Avg price per m² ($)": st.column_config.NumberColumn(format="localized")})
+        zg = o["zone"].copy().sort_values("price_m2", ascending=False)
+        zg.insert(1, "Area", zg.price_zone.map(ZONES))
+        fu = o["furn"].set_index("furnishing").price_m2
+        interp(f"The zone boxplots are clearly shifted, so price per m² is associated with location. Downtown & Saifi (B01) "
+               f"averages <b>${zg.price_m2.iloc[0]:,.0f}</b> per m², against ${zg.set_index('price_zone').loc['B03', 'price_m2']:,.0f} "
+               f"in Achrafieh, Hamra & Verdun (B03) and ${zg.price_m2.iloc[-1]:,.0f} in {zg.Area.iloc[-1]} ({zg.price_zone.iloc[-1]}). "
+               f"High-end furnished apartments ask ${fu['high-end']:,.0f} per m² on average, against ${fu['unfurnished']:,.0f} "
+               f"for unfurnished ones. The sea-view boxes are also shifted up.")
+        st.dataframe(zg.rename(columns={"price_zone": "Zone", "price_m2": "Avg price per m² ($)"}), hide_index=True,
+                     use_container_width=True, column_config={"Avg price per m² ($)": st.column_config.NumberColumn(format="localized")})
         st.markdown("##### Relationships between the numeric variables")
         st.image(str(R / "plot_scatter.png"), use_container_width=True)
         cr = o["cor"]
         st.dataframe(cr, use_container_width=True)
-        interp(f"Price and area have a strong positive correlation (r = {cr.loc['Price_USD', 'Area_m2']:.3f}): larger "
+        interp(f"Price and indoor area have a strong positive correlation (r = {cr.loc['price', 'indoor_area_m2']:.3f}): larger "
                f"apartments ask more. Distance from Beirut is negatively correlated with price "
-               f"(r = {cr.loc['Price_USD', 'Dist_Beirut_km']:.3f}), and price per m² falls as distance grows.")
+               f"(r = {cr.loc['price', 'dist_to_beirut']:.3f}), and price per m² falls as distance grows. Terrace and garden "
+               f"area are only weakly correlated with price on their own (r = {cr.loc['price', 'terrace_area_m2']:.3f} and "
+               f"{cr.loc['price', 'garden_area_m2']:.3f}), because most apartments have neither.")
 
     # ------------------------------------------------------------ model comparison
     with t_comp:
         cp = o["comp"].copy()
         names = {"MODEL1": "M1 Size only", "MODEL2": "M2 Linear, all predictors", "MODEL3": "M3 log(Price)",
                  "MODEL4": "M4 Log-log, all predictors", "MODEL5": "M5 Log-log, reduced",
-                 "MODEL6": "M6 M5 + log(Area)×Region", "MODEL7": "M7 Regression tree"}
+                 "MODEL6": "M6 M5 + log(Area)×Beirut", "MODEL7": "M7 Regression tree"}
         cp.index = [names[i] for i in cp.index]
         a, bb = st.columns([1, 1], gap="large")
         with a:
@@ -262,13 +305,14 @@ with mid:
             fig.update_yaxes(autorange="reversed")
             fig.update_xaxes(range=[0, cp.MAPE.max() * 1.2], ticksuffix="%", title="MAPE (lower is better)")
             st.plotly_chart(dark(fig, 330), use_container_width=True)
-        m4, m6 = cp.iloc[3], cp.iloc[5]
-        interp(f"MODEL 6 has the lowest MAE (${m6.MAE:,.0f}) and RMSE (${m6.RMSE:,.0f}) of all seven models. MODEL 4 has a "
-               f"slightly lower MAPE ({m4.MAPE:.2f}% vs {m6.MAPE:.2f}%), but it contains Dist_Beirut_km with GVIF above 10 "
-               f"(multicollinearity, below), so its coefficients are not reliable. Among the models without multicollinearity, "
-               f"MODEL 6 is best on all three measures, so it is selected. On average its predictions deviate from the actual "
-               f"asking price by {m6.MAPE:.1f}%. Taking the log of price (M2 → M3) brings the largest improvement, and taking "
-               f"the log of area (M3 → M4) improves it further. The regression tree performs worse than every log model.")
+        m4, m5, m6 = cp.iloc[3], cp.iloc[4], cp.iloc[5]
+        interp(f"MODEL 6 has the lowest MAPE ({m6.MAPE:.2f}%) and the lowest MAE (${m6.MAE:,.0f}) of all seven models. "
+               f"MODEL 4 has an almost identical RMSE (${m4.RMSE:,.0f} vs ${m6.RMSE:,.0f}), but it contains dist_to_beirut "
+               f"with GVIF above 10 (multicollinearity, below), so its coefficients are not reliable. Among the models without "
+               f"multicollinearity, MODEL 6 is best on all three measures, so it is selected. On average its predictions "
+               f"deviate from the actual asking price by {m6.MAPE:.1f}%. Taking the log of price (M2 → M3) brings the largest "
+               f"improvement in MAPE, and taking the log of area (M3 → M4) brings RMSE down sharply. The regression tree "
+               f"performs worse than every log model.")
         st.markdown("##### Multicollinearity (Topic 6): why distance to Beirut was removed")
         a, bb = st.columns(2)
         a.markdown("**vif(lm.fit4)**: all predictors")
@@ -276,24 +320,27 @@ with mid:
         bb.markdown("**vif(lm.fit5)**: reduced model, without distance")
         bb.dataframe(o["vif5"].round(3), use_container_width=True, height=420)
         v4 = o["vif4"]
-        interp(f"In MODEL 4, Dist_Beirut_km has GVIF = <b>{v4.loc['Dist_Beirut_km', 'GVIF']:.2f}</b>, above the "
-               f"threshold of 10. Distance and Region measure the same thing, because each region covers a fixed "
-               f"distance band from Beirut. Region was kept because it explains more of the variation in price, and "
-               f"distance was removed. Insignificant predictors (p > 0.05) were also removed. In MODEL 5 every GVIF is "
-               f"below {o['vif5'].GVIF.max():.1f}, so multicollinearity is no longer a concern.")
-        m4p = re.search(r"^Penthouse\s+\S+\s+\S+\s+\S+\s+([0-9.e-]+)", o["summary4"], re.M)
-        n_pent = int(apt.Penthouse.sum())
-        interp(f"<b>Penthouse</b> (1 = penthouse, 0 = not; {n_pent} penthouses in the data) is not significant in MODEL 4 "
-               f"(p = {float(m4p.group(1)):.3f} > 0.05), so it is removed. Penthouses do ask more per m², but once size, region, "
-               f"pool, terrace and sea view are held constant, being a penthouse adds nothing significant: their higher "
-               f"prices are explained by those features.")
-        st.markdown("##### Partial F-test: does the log(Area) × Region interaction help?")
+        interp(f"In MODEL 4, dist_to_beirut has GVIF = <b>{v4.loc['dist_to_beirut', 'GVIF']:.2f}</b> and price_zone "
+               f"GVIF = {v4.loc['price_zone', 'GVIF']:.2f}, both above the threshold of 10. Distance and price zone measure the "
+               f"same thing, because each zone covers a fixed distance band from Beirut. price_zone was kept because it is "
+               f"finer (it separates, for example, the coast from the mountains at the same distance), and distance was "
+               f"removed. In MODEL 5 every GVIF is below {o['vif5'].GVIF.max():.1f}, so multicollinearity is no longer a concern.")
+        m4p = {t: float(m.group(1)) for t in ["new_building", "renovated", "reception"]
+               if (m := re.search(rf"^{t}\s+\S+\s+\S+\s+\S+\s+([0-9.e-]+)", o["summary4"], re.M))}
+        interp("Predictors that are not significant in MODEL 4 (p > 0.05) were also removed: "
+               + ", ".join(f"<b>{t}</b> (p = {p:.3f})" for t, p in m4p.items())
+               + ". Holding size, location and the other features constant, they add nothing significant. "
+               "property_subtype and furnishing were kept because some of their levels are significant (duplex, basic, "
+               "high-end and unfinished).")
+        st.markdown("##### Partial F-test: does the log(Area) × Beirut interaction help?")
         an = o["anova"].copy()
         an.index = ["MODEL 5", "MODEL 6"]
         st.dataframe(an, use_container_width=True)
         F_, p_ = an["F"].iloc[1], an["Pr(>F)"].iloc[1]
-        interp(f"F = {F_:.2f} with p-value = {p_:.2e} < 0.05, so we reject H0: the interaction terms are jointly "
-               f"significant. The price of an extra square metre differs by region, and MODEL 6 is preferred over MODEL 5.")
+        interp(f"F = {F_:.2f} with p-value = {p_:.2e} < 0.05, so we reject H0: the interaction is significant. "
+               f"An extra square metre raises the asking price by a different percentage inside Beirut than outside, and "
+               f"MODEL 6 is preferred over MODEL 5. An interaction with all 18 price zones was also tried; it adds 17 terms, "
+               f"several zones have fewer than 15 training listings, and its validation RMSE was worse.")
 
     # ------------------------------------------------------------ MODEL 6
     with t_m6:
@@ -307,39 +354,59 @@ with mid:
         st.markdown("##### summary(lm.fit6)")
         st.code(o["summary6"], language="text")
         st.markdown("##### Effect of each feature on asking price · exp(coef) and exp(confint)")
-        rows = ["Pool", "Bathrooms", "Sea_View", "Garden", "Parking_Spaces", "Helper_Room", "New_Building", "Terrace",
-                "Elevator", "Balcony", "Bedrooms", "Duplex"]
-        e = pd.DataFrame({"Feature": [r.replace("_", " ") for r in rows],
+        rows = {"pool": "Pool", "sea_view": "Sea view", "bathrooms": "Bathroom (+1)", "parking_spaces": "Parking space (+1)",
+                "storage_unit": "Storage unit", "helper_room": "Helper room", "balcony": "Balcony", "mountain_view": "Mountain view",
+                "bedrooms": "Bedroom (+1, same area)", "furnishinghigh-end": "Furnished · high-end", "furnishingstandard": "Furnished · standard",
+                "furnishingbasic": "Furnished · basic", "furnishingunfinished": "Unfinished", "property_subtypeduplex": "Duplex",
+                "property_subtypepenthouse": "Penthouse", "property_subtypetriplex": "Triplex"}
+        e = pd.DataFrame({"Feature": list(rows.values()),
                           "e": [pct(b[r]) for r in rows],
                           "lo": [(coef.loc[r, "2.5 %"] - 1) * 100 for r in rows],
                           "hi": [(coef.loc[r, "97.5 %"] - 1) * 100 for r in rows],
                           "p": [coef.loc[r, "Pr(>|t|)"] for r in rows]}).sort_values("e")
-        fig = go.Figure(go.Bar(x=e.e, y=e.Feature, orientation="h", marker_color=[GREEN if v > 0 else RED for v in e.e],
+        fig = go.Figure(go.Bar(x=e.e, y=e.Feature, orientation="h",
+                               marker_color=[("#51627E" if p > 0.05 else GREEN if v > 0 else RED) for v, p in zip(e.e, e.p)],
                                error_x=dict(type="data", symmetric=False, array=e.hi - e.e, arrayminus=e.e - e.lo,
                                             color="#fff", thickness=1.2),
                                hovertemplate="%{y}: %{x:+.1f}%<extra></extra>"))
         fig.update_xaxes(ticksuffix="%")
-        st.plotly_chart(dark(fig, 420), use_container_width=True)
+        st.plotly_chart(dark(fig, 520), use_container_width=True)
+        st.caption("Grey bars are not significant (p > 0.05). Furnishing levels are compared with unfurnished, apartment types with a standard apartment.")
         r = e.set_index("Feature")
+        ci = lambda n: f"between {r.loc[n, 'lo']:.1f}% and {r.loc[n, 'hi']:.1f}%"
         interp(f"Holding all other variables constant:<br>"
-               f"• We are 95% confident that a <b>pool</b> raises the asking price by between {r.loc['Pool', 'lo']:.1f}% and {r.loc['Pool', 'hi']:.1f}%.<br>"
-               f"• We are 95% confident that a <b>sea view</b> raises it by between {r.loc['Sea View', 'lo']:.1f}% and {r.loc['Sea View', 'hi']:.1f}%.<br>"
-               f"• Each additional <b>bathroom</b> raises it by between {r.loc['Bathrooms', 'lo']:.1f}% and {r.loc['Bathrooms', 'hi']:.1f}%.<br>"
-               f"• Each additional <b>bedroom</b> in the same area lowers it by between {-r.loc['Bedrooms', 'hi']:.1f}% and {-r.loc['Bedrooms', 'lo']:.1f}%, because the rooms get smaller.<br>"
-               f"• Duplex, balcony and elevator have negative effects. These probably capture features that are not in "
-               f"the data, such as older buildings, which is a limitation.")
+               f"• We are 95% confident that a <b>pool</b> raises the asking price by {ci('Pool')}.<br>"
+               f"• We are 95% confident that a <b>sea view</b> raises it by {ci('Sea view')}.<br>"
+               f"• Each additional <b>bathroom</b> raises it by {ci('Bathroom (+1)')}, and each <b>parking space</b> by {ci('Parking space (+1)')}.<br>"
+               f"• A <b>high-end furnished</b> apartment asks {ci('Furnished · high-end')} more than an unfurnished one, while "
+               f"a <b>basic</b> one asks {-r.loc['Furnished · basic', 'hi']:.1f}% to {-r.loc['Furnished · basic', 'lo']:.1f}% less; "
+               f"standard furnishing makes no significant difference.<br>"
+               f"• <b>Unfinished</b> (off-plan / under-construction) apartments ask {ci('Unfinished')} more than unfurnished "
+               f"finished ones, which probably reflects that they are in brand-new projects.<br>"
+               f"• Each additional <b>bedroom</b> in the same area lowers the price by {-r.loc['Bedroom (+1, same area)', 'hi']:.1f}% to "
+               f"{-r.loc['Bedroom (+1, same area)', 'lo']:.1f}%, because the rooms get smaller.<br>"
+               f"• Duplex, balcony and mountain view have negative effects. These probably capture features that are not in "
+               f"the data, such as older or mountain buildings, which is a limitation.")
+        tl, gl = b[LT], b[LG]
+        interp(f"<b>Terrace and garden</b> enter as log(m² + 1). A terrace of 50 m² raises the asking price by about "
+               f"{pct(tl * np.log(51)):.1f}% and one of 100 m² by about {pct(tl * np.log(101)):.1f}%. A garden of 50 m² raises it by "
+               f"about {pct(gl * np.log(51)):.1f}% and one of 200 m² by about {pct(gl * np.log(201)):.1f}%. Outdoor space is worth far "
+               f"less per m² than indoor space.")
         st.markdown("##### Size and location")
-        el = o["elast"].copy()
-        el["Region"] = el.Region.map(REGION_NAMES)
-        regs = ["Baabda_Aley", "El Metn", "Kesrouane", "Jbeil", "North"]
-        el200 = [0.0] + [pct(b["Region" + g] + b["log(Area_m2):Region" + g] * np.log(200)) for g in regs]
-        el["Price vs Beirut at 200 m²"] = [f"{v:+.0f}%" if i else "reference" for i, v in enumerate(el200)]
+        el = o["elast"]
+        sz = [100, 200, 300]
+        zt = pd.DataFrame({"Zone": [ZL(z) for z in ZONES]} |
+                          {f"vs B03 at {a} m²": [("reference" if z == "B03" else f"{pct(zone_effect(z, a)):+.0f}%") for z in ZONES] for a in sz})
         st.dataframe(el.round(3), hide_index=True, use_container_width=True)
-        interp(f"In Beirut, a 1% increase in area raises the asking price by about {el.Elasticity.iloc[0]:.2f}% "
-               f"(log(Area) coefficient). The interaction changes this slope by region: about "
-               f"{el.set_index('Region').loc['Baabda & Aley', 'Elasticity']:.2f}% in Baabda & Aley and about "
-               f"{el.set_index('Region').loc['North', 'Elasticity']:.2f}% in the North. For a typical 200 m² apartment, "
-               f"every region asks roughly {min(-v for v in el200[1:]):.0f}–{max(-v for v in el200[1:]):.0f}% less than Beirut.")
+        interp(f"Outside Beirut, a 1% increase in indoor area raises the asking price by about <b>{el.Elasticity.iloc[0]:.2f}%</b>. "
+               f"Inside Beirut it raises it by about <b>{el.Elasticity.iloc[1]:.2f}%</b> (log(area) coefficient + interaction), "
+               f"so extra space is worth relatively more in Beirut, and the gap between Beirut and the rest of the country "
+               f"grows with apartment size.")
+        st.dataframe(zt, hide_index=True, use_container_width=True)
+        z200 = {z: pct(zone_effect(z, 200)) for z in ZONES if z != "B03"}
+        interp(f"Compared with an otherwise identical 200 m² apartment in Achrafieh, Hamra & Verdun (B03), Downtown & Saifi "
+               f"asks {z200['B01']:+.0f}%, Antelias, Dbayeh & Naccache {z200['M02']:+.0f}%, Jounieh, Kaslik & Zouk "
+               f"{z200['K01']:+.0f}% and Koura & Chekka {z200['N02']:+.0f}%.")
         with st.expander("Full coefficient table (coefficients_model6.csv)"):
             st.dataframe(o["coef"].round(4), hide_index=True, use_container_width=True)
 
@@ -348,15 +415,15 @@ with mid:
         st.markdown("##### plot(lm.fit6)")
         st.image(str(R / "plot_diagnostics.png"), use_container_width=True)
         interp("<b>Residuals vs Fitted:</b> the points are scattered randomly around 0 with a flat red line, so the "
-               "linearity assumption holds.<br><b>Normal Q-Q:</b> the residuals follow the line closely, with small "
-               "deviations at the tails, so normality is reasonable.<br><b>Scale-Location:</b> the spread is roughly "
+               "linearity assumption holds.<br><b>Normal Q-Q:</b> the residuals follow the line closely, with some "
+               "deviation at the tails, so normality is reasonable.<br><b>Scale-Location:</b> the spread is roughly "
                "constant across fitted values, so there is no strong heteroscedasticity. This is the benefit of the "
                "log transformation.<br><b>Residuals vs Leverage:</b> no point lies beyond Cook's distance, so no single "
                "apartment drives the results.")
         st.markdown("##### Pruned regression tree (MODEL 7)")
         st.image(str(R / "plot_tree.png"), use_container_width=True)
         interp("The tree was grown with cp = 0.001 and pruned at the cp with the minimum cross-validated error (xerror). "
-               "Its first splits are on area and region, which confirms that size and location are the main drivers. "
+               "Its first splits are on indoor area and price zone, which confirms that size and location are the main drivers. "
                "It still has a higher validation MAPE than the log-log regressions.")
 
     # ------------------------------------------------------------ R code
@@ -365,6 +432,6 @@ with mid:
         st.code(o["rcode"], language="r")
 
 st.markdown(f"""<div class="foot">MSBA 310 · American University of Beirut · John Naassan, Joy Khalil, Anthony Chamoun ·
-Listings: JSK Real Estate (jskre.com) · Imagery: Esri World Imagery · Governorates: geoBoundaries · Buildings: © OpenStreetMap contributors · All model results produced in R (JSK_Project.R).
-These are asking prices, not transaction prices. Floor, building age and condition are mostly missing.</div>""",
+Listings: JSK Real Estate (jskre.com), audited December 2026 · Imagery: Esri World Imagery · Boundaries: geoBoundaries · Buildings: © OpenStreetMap contributors · All model results produced in R (JSK_Project.R).
+These are asking prices, not transaction prices. Floor and building age are not in the data.</div>""",
             unsafe_allow_html=True)
