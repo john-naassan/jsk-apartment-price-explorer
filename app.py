@@ -190,15 +190,27 @@ with mid:
         left, right = st.columns([11, 9], gap="large")
         with left:
             c1, c2 = st.columns(2)
-            zone = c1.selectbox("Price zone", list(ZONES), index=list(ZONES).index("B03"), format_func=ZL)
-            sqm = c2.number_input("Indoor area (m²)", 40, 1500, 200, step=10)
-            nb = c1.number_input("Bedrooms", 1, 8, 3)
-            nba = c2.number_input("Bathrooms", 1, 8, 3)
-            park = c1.number_input("Parking spaces", 0, 7, 2)
-            furn = c2.selectbox("Condition / furnishing", list(FURN), format_func=FURN.get)
-            sub = c1.selectbox("Apartment type", list(SUBTYPE), format_func=SUBTYPE.get)
-            ter = c2.number_input("Terrace (m², 0 = none)", 0, 600, 0, step=10)
-            gar = c1.number_input("Garden (m², 0 = none)", 0, 2500, 0, step=10)
+            # district -> town (neighbourhood) -> its price zone, as assigned in the data
+            tz = apt.groupby(["district", "town"]).price_zone.first()
+            nice = lambda t: t[:1].upper() + t[1:]
+            dists = sorted(tz.index.get_level_values(0).unique())
+            dist = c1.selectbox("District", dists, index=dists.index("Beirut"),
+                                format_func=lambda d: {"El Metn": "Metn", "Kesrouane": "Keserwan"}.get(d, d))
+            towns = sorted(tz.loc[dist].index, key=str.lower)
+            town = c2.selectbox("Town / neighbourhood", towns, index=towns.index("Achrafieh") if "Achrafieh" in towns else 0,
+                                format_func=nice)
+            zone = tz.loc[(dist, town)]
+            st.markdown(f'<div class="card" style="padding:10px 14px;margin:2px 0 8px"><span>Price zone used by the model</span>'
+                        f'<b style="display:block;font-size:17px;color:#E9B866">{ZL(zone)}</b></div>', unsafe_allow_html=True)
+            c1, c2 = st.columns(2)
+            sqm = c1.number_input("Indoor area (m²)", 40, 1500, 200, step=10)
+            nb = c2.number_input("Bedrooms", 1, 8, 3)
+            nba = c1.number_input("Bathrooms", 1, 8, 3)
+            park = c2.number_input("Parking spaces", 0, 7, 2)
+            furn = c1.selectbox("Condition / furnishing", list(FURN), format_func=FURN.get)
+            sub = c2.selectbox("Apartment type", list(SUBTYPE), format_func=SUBTYPE.get)
+            ter = c1.number_input("Terrace (m², 0 = none)", 0, 600, 0, step=10)
+            gar = c2.number_input("Garden (m², 0 = none)", 0, 2500, 0, step=10)
             st.markdown("Features")
             fc = st.columns(3)
             feats = {f: int(fc[i % 3].checkbox(n, value=f == "storage_unit", key="v_" + f)) for i, (f, n) in enumerate(BINARY)}
@@ -229,7 +241,7 @@ with mid:
         with right:
             pos = (yhat - np.log(lo)) / (np.log(hi) - np.log(lo)) * 100
             steps = "".join(f"<div><span>× {np.exp(v):.3f} {n}</span><b>{pct(v):+.1f}%</b></div>" for n, v in extras)
-            st.markdown(f"""<div class="valbox"><div class="s">MODEL 6 estimate · {ZL(zone)}, {sqm} m²</div>
+            st.markdown(f"""<div class="valbox"><div class="s">MODEL 6 estimate · {nice(town)} ({zone}), {sqm} m²</div>
               <div class="p">${est:,.0f}</div><div class="s">${est / sqm:,.0f} per indoor m²</div>
               <div class="rng"><div class="dot" style="left:{pos:.0f}%"></div></div>
               <div class="rlab"><span>${lo:,.0f}</span><span>95% prediction interval</span><span>${hi:,.0f}</span></div>
@@ -398,7 +410,7 @@ with mid:
         fig = go.Figure(go.Bar(x=e.e, y=e.Feature, orientation="h",
                                marker_color=[("#51627E" if p > 0.05 else GREEN if v > 0 else RED) for v, p in zip(e.e, e.p)],
                                error_x=dict(type="data", symmetric=False, array=e.hi - e.e, arrayminus=e.e - e.lo,
-                                            color="#fff", thickness=1.2),
+                                            color="#8A94A6", thickness=1.6, width=4),
                                hovertemplate="%{y}: %{x:+.1f}%<extra></extra>"))
         fig.update_xaxes(ticksuffix="%")
         st.plotly_chart(dark(fig, 520), use_container_width=True)
