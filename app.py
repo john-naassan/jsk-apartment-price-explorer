@@ -64,6 +64,21 @@ header[data-testid="stHeader"] {{height:0; background:transparent;}}
 /* the atlas fills the whole browser window */
 iframe[title="st.iframe"] {{height:100vh !important; width:100% !important; border:0; border-radius:0; display:block;}}
 [data-testid="stAppViewContainer"] {{overflow-x:hidden;}}
+/* phones: the map is a bit shorter than the screen, so you can still scroll down to the results;
+   columns stack and padding shrinks */
+@media (max-width:760px) {{
+  html body iframe[title="st.iframe"] {{height:82svh !important;}}
+  html body [data-testid="stElementContainer"]:has(iframe[title="st.iframe"]) {{height:82svh !important; flex:0 0 82svh !important;}}
+  .sec, .foot {{padding:0 14px;}} .sec h2 {{font-size:23px;}}
+  [data-testid="stMainBlockContainer"] {{padding-left:0 !important; padding-right:0 !important;}}
+  [data-testid="stHorizontalBlock"] {{flex-wrap:wrap; gap:0.5rem;}}
+  [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {{min-width:100% !important; flex:1 1 100% !important;}}
+  .valbox {{padding:16px;}} .valbox .p {{font-size:30px;}}
+  .card b.v {{font-size:20px;}}
+  .interp {{font-size:14px; padding:8px 12px;}}
+  .stTabs [data-baseweb="tab-list"] {{overflow-x:auto; flex-wrap:nowrap;}}
+  .stTabs [data-baseweb="tab"] {{padding:8px 10px; white-space:nowrap;}}
+}}
 /* the box around the map follows the window height too, so there is no gap (or overlap) under the map */
 [data-testid="stElementContainer"]:has(> iframe[title="st.iframe"]), [data-testid="stElementContainer"]:has(iframe[title="st.iframe"]) {{height:100vh !important; flex:0 0 100vh !important; min-height:0 !important;}}
 .sec {{max-width:1280px; margin:18px auto 0;}}

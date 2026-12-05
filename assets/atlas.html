@@ -38,10 +38,35 @@ button:focus-visible,.chip:focus-visible{outline:2px solid #C8963E;outline-offse
 .fly{width:100%;margin-top:10px;border:0;border-radius:10px;padding:9px;background:#C8963E;color:#14213D;font:700 13px inherit;font-family:inherit;cursor:pointer}
 #tip{position:absolute;pointer-events:none;z-index:5;background:#fff;color:#14213D;padding:7px 10px;border-radius:8px;font-size:12.5px;display:none;box-shadow:0 6px 20px rgba(0,0,0,.3)}
 a{color:#E9C27D}
-@media (max-width:1100px){#bottom{display:none}#right{width:300px}}
-@media (max-width:760px){#left{width:calc(100% - 32px);max-height:220px}#right{top:auto;bottom:16px;width:calc(100% - 32px);max-height:40%}#legend{display:none}}
+@media (max-width:1100px) and (min-width:761px){#bottom{display:none}#right{width:300px}#rtoggle{right:322px}}
+/* ---------- phones: top bar with two buttons, filters and details open as sheets */
+#mbar{display:none}
+@media (max-width:760px){
+  html,body{font-size:13px}
+  #mbar{display:flex;align-items:center;gap:8px;left:8px;right:8px;top:8px;padding:8px 10px;z-index:6}
+  #mbar .t{flex:1;font-weight:700;font-size:15px;line-height:1.1}#mbar .t small{display:block;font-weight:400;font-size:11px;color:#97A3B6}
+  #mbar button{border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#E8ECF2;border-radius:10px;padding:8px 11px;font:600 12.5px inherit;font-family:inherit}
+  #mbar button.on{background:#C8963E;border-color:#C8963E;color:#14213D}
+  #left{display:none;left:8px;right:8px;top:62px;width:auto;max-height:calc(100% - 132px);padding:14px;z-index:5}
+  body.fopen #left{display:block}
+  #left > .h, #left > #subtitle, #left > .h + .muted{display:none}
+  #right{display:none;left:8px;right:8px;top:auto;bottom:66px;width:auto;max-height:58%;padding:14px;z-index:5}
+  body.ropen #right{display:block}
+  #right.closed{transform:none}
+  #rtoggle,#legend{display:none !important}
+  #bottom{display:grid !important;left:8px;right:8px;bottom:8px;padding:8px 10px;grid-template-columns:repeat(4,1fr);gap:6px}
+  #bottom > div:last-child{display:none}
+  .kpi b{font-size:15px}.kpi span{font-size:10px}
+  .seg button{padding:9px 4px}
+  .bars div{grid-template-columns:110px 1fr 48px}
+  #b3dHint{top:62px !important;font-size:11.5px !important;max-width:calc(100% - 16px);text-align:center}
+  body.fopen #b3dHint, body.ropen #b3dHint{display:none !important}
+  .glab{font-size:10.5px;padding:2px 6px}
+}
 </style></head><body>
 <div id="map"></div>
+<div id="mbar" class="glass"><div class="t">JSK <span class="gold">Price Atlas</span><small id="msub"></small></div>
+  <button id="mFilters" aria-label="Show filters">Filters</button><button id="mDetails" aria-label="Show details">Details</button></div>
 <div id="left" class="glass">
   <div class="h">JSK <span class="gold">Price Atlas</span></div>
   <div class="muted" style="font-size:12.5px" id="subtitle"></div>
@@ -280,7 +305,7 @@ function hint() {
     h.style.cssText = "left:50%;top:16px;transform:translateX(-50%);padding:8px 14px;font-size:13px;z-index:3";
     document.body.appendChild(h); }
   h.style.display = S.b3d === "on" && S.zoom < ZB ? "block" : "none";
-  h.textContent = "3D buildings are on: zoom in or choose a town to see every building in 3D";
+  h.textContent = MOB() ? "Zoom in or pick a town (Filters) to see buildings in 3D" : "3D buildings are on: zoom in or choose a town to see every building in 3D";
 }
 function govLabels(rows) {
   const el = document.getElementById("glabels");
@@ -290,13 +315,13 @@ function govLabels(rows) {
   if (S.zoom >= 9.3) {
     const DS = {}; for (const d of rows) { const g = DS[d.dist] ??= {n:0, s:0}; g.n++; g.s += d.ppm; }
     el.innerHTML = D.dist.features.map(f => { const p = f.properties, g = DS[p.en];
-      const [x, y] = vp.project([p.c[0], p.c[1], 0]); if (x < 330 || y < 0 || x > innerWidth - 370 || y > innerHeight) return "";
+      const [x, y] = vp.project([p.c[0], p.c[1], 0]); if (x < (MOB() ? 0 : 330) || y < (MOB() ? 70 : 0) || x > innerWidth - (MOB() ? 0 : 370) || y > innerHeight) return "";
       return `<div class="glab ${g ? "" : "none"}" style="left:${x}px;top:${y}px;font-size:11px">${esc(p.en)}<small>${g ? usd(g.s / g.n) + "/m² · " + g.n : ""}</small></div>`; }).join("");
     return;
   }
   const G = govStats(rows);
   el.innerHTML = D.gov.features.map(f => { const p = f.properties, o = LBLGOV[p.en] || [0, 0], g = G[p.en];
-    const [x, y] = vp.project([p.c[0] + o[0], p.c[1] + o[1], 0]); if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return "";
+    const [x, y] = vp.project([p.c[0] + o[0], p.c[1] + o[1], 0]); if (x < 0 || y < (MOB() ? 70 : 0) || x > innerWidth || y > innerHeight - (MOB() ? 70 : 0)) return "";
     return `<div class="glab ${g ? "" : "none"}" style="left:${x}px;top:${y}px">${esc(p.en)}<small>${g ? usd(g.ppm) + "/m² · " + g.n : "no JSK listings"}</small></div>`; }).join("");
 }
 
@@ -343,10 +368,10 @@ function bottom(rows) {
   const bins = new Array(24).fill(0); for (const d of rows) bins[Math.min(23, Math.floor(d.ppm / 250))]++;
   const m = Math.max(1, ...bins), avg = rows.length ? rows.reduce((s, d) => s + d.ppm, 0) / rows.length : 0;
   document.getElementById("bottom").innerHTML = `
-    <div class="kpi"><b>${rows.length.toLocaleString()}</b><span>listings shown</span></div>
-    <div class="kpi"><b>${rows.length ? usd(avg) : "–"}</b><span>avg price / m²</span></div>
-    <div class="kpi"><b>${D.mape.toFixed(1)}%</b><span>MAPE (validation, R)</span></div>
-    <div class="kpi"><b>${(D.adjr2 * 100).toFixed(1)}%</b><span>adjusted R² (R)</span></div>
+    <div class="kpi"><b>${rows.length.toLocaleString()}</b><span>${MOB() ? "listings" : "listings shown"}</span></div>
+    <div class="kpi"><b>${rows.length ? usd(avg) : "–"}</b><span>${MOB() ? "avg $/m²" : "avg price / m²"}</span></div>
+    <div class="kpi"><b>${D.mape.toFixed(1)}%</b><span>${MOB() ? "MAPE" : "MAPE (validation, R)"}</span></div>
+    <div class="kpi"><b>${(D.adjr2 * 100).toFixed(1)}%</b><span>${MOB() ? "adj. R²" : "adjusted R² (R)"}</span></div>
     <div><div class="muted" style="font-size:11px;margin-bottom:4px">PRICE PER m² DISTRIBUTION · $0 → $6,000+</div>
     <div style="display:flex;align-items:flex-end;gap:3px;height:44px">${bins.map((b, i) => `<i style="flex:1;height:${(b / m * 100).toFixed(0)}%;background:rgb(${colPPM(i * 250 + 125)});border-radius:2px 2px 0 0"></i>`).join("")}</div></div>`;
 }
@@ -401,7 +426,8 @@ document.getElementById("subtitle").textContent = `Apartments for sale · Lebano
 // ---------- deck
 const tip = document.getElementById("tip");
 const HOME = {longitude:35.80, latitude:33.95, zoom:8.25, pitch:35, bearing:-18, maxPitch:75};
-const START = {longitude:35.80, latitude:33.95, zoom:8.25, pitch:35, bearing:-18, maxPitch:75};   // opening view: all of Lebanon
+const MOB = () => innerWidth <= 760;
+const START = MOB() ? {longitude:35.86, latitude:33.98, zoom:7.3, pitch:30, bearing:-18, maxPitch:75} : {longitude:35.80, latitude:33.95, zoom:8.25, pitch:35, bearing:-18, maxPitch:75};   // opening view: all of Lebanon
 const BEIRUT = {longitude:35.5198, latitude:33.8858, zoom:15.2, pitch:58, bearing:-30, maxPitch:75};
 const deckgl = new deck.Deck({parent:document.getElementById("map"),
   initialViewState:START,
@@ -420,7 +446,9 @@ const deckgl = new deck.Deck({parent:document.getElementById("map"),
     if ((layer.id === "cols" || layer.id === "towns")) { S.town = object.town; S.ref = null; draw(); }
     if (layer.id === "pts") { S.town = object.town; S.ref = object.ref; draw(); }
   }});
-function draw() { const {out, rows, T} = layers(); deckgl.setProps({layers:out}); right(rows, T); bottom(rows); legend(); govLabels(rows); hint(); }
+let lastTown = null;
+function draw() { if (MOB() && S.town && S.town !== lastTown) { document.body.classList.add("ropen"); document.body.classList.remove("fopen"); mbtn(); }
+  lastTown = S.town; const {out, rows, T} = layers(); deckgl.setProps({layers:out}); right(rows, T); bottom(rows); legend(); govLabels(rows); hint(); }
 function fly(v) { deckgl.setProps({initialViewState:{...v, transitionDuration:3000, transitionInterpolator:new deck.FlyToInterpolator()}}); }
 const flyTo = t => fly({longitude:t.lon, latitude:t.lat - 0.004, zoom:15.4, pitch:58, bearing:-30, maxPitch:75});
 { const sel = document.getElementById("flyTown"), byG = {};
@@ -435,6 +463,15 @@ seg("govSeg", "gov"); seg("b3dSeg", "b3d");
 { const tg = document.getElementById("rtoggle"), rp = document.getElementById("right");
   tg.onclick = () => { const c = rp.classList.toggle("closed"); tg.classList.toggle("closed", c); document.body.classList.toggle("rclosed", c);
     tg.textContent = c ? "‹" : "›"; tg.title = c ? "Show panel" : "Hide panel"; }; }
+// phone buttons: Filters and Details each open a sheet (only one at a time)
+function mbtn() { document.getElementById("mFilters").classList.toggle("on", document.body.classList.contains("fopen"));
+  document.getElementById("mDetails").classList.toggle("on", document.body.classList.contains("ropen")); }
+document.getElementById("mFilters").onclick = () => { document.body.classList.toggle("fopen"); document.body.classList.remove("ropen"); mbtn(); };
+document.getElementById("mDetails").onclick = () => { document.body.classList.toggle("ropen"); document.body.classList.remove("fopen"); mbtn(); };
+document.getElementById("msub").textContent = `${L.length.toLocaleString()} listings · MODEL 6 from R`;
+["flyTown", "flyHome"].forEach(id => document.getElementById(id).addEventListener(id === "flyTown" ? "change" : "click",
+  () => { if (MOB()) { document.body.classList.remove("fopen"); mbtn(); } }));
+addEventListener("resize", () => draw());
 draw();
 }
 </script></body></html>
