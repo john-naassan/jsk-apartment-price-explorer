@@ -1,47 +1,62 @@
 
 Call:
-lm(formula = log(Price_USD) ~ log(Area_m2) + Bedrooms + Bathrooms + 
-    Region + Dist_Beirut_km + Furnished + Terrace + Garden + 
-    Balcony + Sea_View + Mountain_View + Parking_Spaces + Pool + 
-    Duplex + Elevator + Generator + Central_Heating + Helper_Room + 
-    Renovated + New_Building + Penthouse, data = train)
+lm(formula = log(price) ~ log(indoor_area_m2) + bedrooms + bathrooms + 
+    price_zone + dist_to_beirut + property_subtype + furnishing + 
+    log(terrace_area_m2 + 1) + log(garden_area_m2 + 1) + balcony + 
+    parking_spaces + new_building + renovated + sea_view + mountain_view + 
+    helper_room + pool + reception + storage_unit, data = train)
 
 Residuals:
      Min       1Q   Median       3Q      Max 
--1.08856 -0.18462  0.00645  0.17683  1.25710 
+-1.16476 -0.17549 -0.00442  0.15588  1.89748 
 
 Coefficients:
-                   Estimate Std. Error t value Pr(>|t|)    
-(Intercept)        8.500094   0.144203  58.945  < 2e-16 ***
-log(Area_m2)       0.843524   0.032695  25.800  < 2e-16 ***
-Bedrooms          -0.084620   0.015615  -5.419 6.96e-08 ***
-Bathrooms          0.137187   0.011301  12.139  < 2e-16 ***
-RegionBaabda_Aley -0.615754   0.033773 -18.232  < 2e-16 ***
-RegionEl Metn     -0.599737   0.029737 -20.168  < 2e-16 ***
-RegionJbeil       -0.638716   0.072753  -8.779  < 2e-16 ***
-RegionKesrouane   -0.648836   0.046261 -14.026  < 2e-16 ***
-RegionNorth       -0.374012   0.117838  -3.174  0.00153 ** 
-Dist_Beirut_km    -0.013362   0.002509  -5.326 1.16e-07 ***
-Furnished          0.007528   0.016091   0.468  0.63995    
-Terrace            0.042501   0.018236   2.331  0.01991 *  
-Garden             0.111466   0.025896   4.304 1.78e-05 ***
-Balcony           -0.052459   0.016080  -3.262  0.00113 ** 
-Sea_View           0.128864   0.019290   6.680 3.35e-11 ***
-Mountain_View     -0.034877   0.026834  -1.300  0.19389    
-Parking_Spaces     0.078369   0.010154   7.718 2.15e-14 ***
-Pool               0.209817   0.036700   5.717 1.31e-08 ***
-Duplex            -0.114043   0.024941  -4.572 5.22e-06 ***
-Elevator          -0.103139   0.023146  -4.456 8.97e-06 ***
-Generator          0.013107   0.029146   0.450  0.65300    
-Central_Heating    0.066087   0.034398   1.921  0.05489 .  
-Helper_Room        0.044071   0.018249   2.415  0.01585 *  
-Renovated         -0.056074   0.038517  -1.456  0.14565    
-New_Building       0.042862   0.020697   2.071  0.03853 *  
-Penthouse         -0.011208   0.099040  -0.113  0.90991    
+                           Estimate Std. Error t value Pr(>|t|)    
+(Intercept)                8.334658   0.140207  59.445  < 2e-16 ***
+log(indoor_area_m2)        0.884917   0.032300  27.397  < 2e-16 ***
+bedrooms                  -0.074002   0.015583  -4.749 2.24e-06 ***
+bathrooms                  0.099427   0.011260   8.830  < 2e-16 ***
+price_zoneB01              0.373883   0.075417   4.958 7.96e-07 ***
+price_zoneB02              0.057520   0.038147   1.508 0.131809    
+price_zoneB04             -0.307980   0.051701  -5.957 3.21e-09 ***
+price_zoneJ01             -0.541000   0.089265  -6.061 1.72e-09 ***
+price_zoneJ02             -0.582767   0.126755  -4.598 4.64e-06 ***
+price_zoneK01             -0.603559   0.059432 -10.155  < 2e-16 ***
+price_zoneK02             -0.600497   0.057588 -10.428  < 2e-16 ***
+price_zoneK03             -0.809716   0.124638  -6.497 1.12e-10 ***
+price_zoneM01             -0.628747   0.041880 -15.013  < 2e-16 ***
+price_zoneM02             -0.542741   0.038586 -14.066  < 2e-16 ***
+price_zoneM03             -0.468426   0.036975 -12.669  < 2e-16 ***
+price_zoneM04             -0.667010   0.043072 -15.486  < 2e-16 ***
+price_zoneN01             -0.157053   0.134758  -1.165 0.244027    
+price_zoneN02             -0.421089   0.160463  -2.624 0.008774 ** 
+price_zoneS01             -0.573273   0.043023 -13.325  < 2e-16 ***
+price_zoneS02             -0.767940   0.066382 -11.569  < 2e-16 ***
+price_zoneU01             -0.726887   0.084984  -8.553  < 2e-16 ***
+dist_to_beirut            -0.015295   0.003167  -4.829 1.51e-06 ***
+property_subtypeduplex    -0.117523   0.024763  -4.746 2.27e-06 ***
+property_subtypepenthouse -0.068686   0.090240  -0.761 0.446689    
+property_subtypetriplex    0.052483   0.094507   0.555 0.578748    
+furnishingbasic           -0.061930   0.023760  -2.607 0.009238 ** 
+furnishinghigh-end         0.128925   0.030653   4.206 2.76e-05 ***
+furnishingstandard        -0.015522   0.018792  -0.826 0.408923    
+furnishingunfinished       0.181311   0.024321   7.455 1.52e-13 ***
+log(terrace_area_m2 + 1)   0.012596   0.004294   2.933 0.003406 ** 
+log(garden_area_m2 + 1)    0.036682   0.006378   5.751 1.08e-08 ***
+balcony                   -0.044719   0.015219  -2.938 0.003350 ** 
+parking_spaces             0.074434   0.009956   7.476 1.30e-13 ***
+new_building               0.038035   0.065430   0.581 0.561123    
+renovated                 -0.067667   0.039916  -1.695 0.090242 .  
+sea_view                   0.111333   0.018336   6.072 1.60e-09 ***
+mountain_view             -0.063503   0.025766  -2.465 0.013830 *  
+helper_room                0.059449   0.017497   3.398 0.000698 ***
+pool                       0.204430   0.033083   6.179 8.30e-10 ***
+reception                  0.022462   0.022973   0.978 0.328360    
+storage_unit               0.066522   0.017053   3.901 0.000100 ***
 ---
 Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 
-Residual standard error: 0.2878 on 1496 degrees of freedom
-Multiple R-squared:  0.8288,	Adjusted R-squared:  0.8259 
-F-statistic: 289.6 on 25 and 1496 DF,  p-value: < 2.2e-16
+Residual standard error: 0.2739 on 1483 degrees of freedom
+Multiple R-squared:  0.8636,	Adjusted R-squared:  0.8599 
+F-statistic: 234.7 on 40 and 1483 DF,  p-value: < 2.2e-16
 

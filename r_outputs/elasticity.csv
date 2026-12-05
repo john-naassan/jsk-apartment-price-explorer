@@ -1,7 +1,3 @@
-"Region","Elasticity"
-"Beirut",0.902854124101914
-"Baabda_Aley",1.09229496030194
-"El Metn",0.846830622467942
-"Jbeil",0.781986653363
-"Kesrouane",0.720895646146221
-"North",0.359273251483106
+"Area","Elasticity"
+"Outside Beirut",0.84114851509304
+"Beirut",0.953453965993626
