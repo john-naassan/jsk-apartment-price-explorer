@@ -59,7 +59,8 @@ a{color:#E9C27D}
   <div class="lbl">3D BUILDINGS · FLY TO A TOWN</div>
   <select id="flyTown" aria-label="Fly to a town" style="width:100%;padding:9px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:#0f1a2a;color:#E8ECF2;font:13px inherit;font-family:inherit"></select>
   <button class="fly" id="flyHome" style="background:rgba(255,255,255,.1);color:#E8ECF2;margin-top:6px">Back to all of Lebanon</button>
-  <div class="lbl">AREA (PRICE ZONES)</div><div id="regionChips"></div>
+  <div class="lbl">AREA</div><select id="areaSel" aria-label="Area" style="width:100%;padding:9px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:#0f1a2a;color:#E8ECF2;font:13px inherit;font-family:inherit"></select>
+  <div class="lbl">PRICE ZONE</div><select id="zoneSel" aria-label="Price zone" style="width:100%;padding:9px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:#0f1a2a;color:#E8ECF2;font:13px inherit;font-family:inherit"></select>
   <div class="lbl" id="priceLbl">ASKING PRICE</div>
   <div class="range"><input type="range" id="pmin" aria-label="Minimum price"><input type="range" id="pmax" aria-label="Maximum price"></div>
   <div class="lbl">MUST HAVE</div><div id="amenChips"></div>
@@ -123,7 +124,7 @@ const BR = [[70,110,140],[90,170,160],[235,205,120],[235,140,75],[200,60,50]];  
 const LBLGOV = {"Beirut":[-0.06, 0], "Mount Lebanon":[-0.02, -0.03], "Keserwan-Jbeil":[0.02, 0.02]};
 
 const PMIN = Math.min(...L.map(d => d.price)), PMAX = Math.max(...L.map(d => d.price));
-const S = {layer:"columns", color:"ppm", base:"night", regions:new Set(Object.keys(RN)), pmin:PMIN, pmax:PMAX,
+const S = {layer:"columns", color:"ppm", base:"night", area:"all", zone:"all", pmin:PMIN, pmax:PMAX,
            amen:new Set(), status:new Set(["lo","ok","hi"]), town:null, ref:null, gov:"on", b3d:"on", zoom:8.25};
 const B3 = () => S.b3d === "on" && S.zoom >= ZB;
 
@@ -134,7 +135,7 @@ const ramp = (st, t) => { t = Math.max(0, Math.min(1, t)); const n = st.length -
 const colPPM = v => ramp(PR, (v - 700) / 3800), colGap = g => ramp(DV, (g + 30) / 60);
 
 function filtered() {
-  return L.filter(d => S.regions.has(d.reg) && d.price >= S.pmin && d.price <= S.pmax && S.status.has(d.st)
+  return L.filter(d => (S.area === "all" || d.reg === S.area) && (S.zone === "all" || d.zone === S.zone) && d.price >= S.pmin && d.price <= S.pmax && S.status.has(d.st)
     && [...S.amen].every(a => d[a] === 1));
 }
 function towns(rows) {
@@ -216,7 +217,7 @@ function layers() {
       if (d2 > 9) continue; const ww = Math.sqrt(t.n) / d2 ** 1.5; w += ww; s += ww * t.ppm; } return w ? s / w : null; };
     const bcol = S.base === "night" ? (ppm => ppm ? ramp(NIGHT, (ppm - 1000) / 3000) : [70,40,18])
                                     : (ppm => ppm ? ramp(BR, (ppm - 1000) / 3000) : [118,124,132]);
-    const fkey = S.base + rows.length + "|" + [...S.regions].join() + S.pmin + "-" + S.pmax + [...S.amen].join() + [...S.status].join();
+    const fkey = S.base + rows.length + "|" + S.area + S.zone + S.pmin + "-" + S.pmax + [...S.amen].join() + [...S.status].join();
     if (!S.mvtFail) {
       // every building in Lebanon from OpenStreetMap, via the free OpenFreeMap vector tiles (no API key)
       out.push(new deck.MVTLayer({id:"bld-mvt", data:OFM, minZoom:13, maxZoom:14, binary:false, pickable:false,
@@ -375,7 +376,17 @@ function chips(id, items, set) {
   el.innerHTML = items.map(([v, n]) => `<button class="chip ${set.has(v) ? "on" : ""}" data-v="${esc(v)}">${esc(n)}</button>`).join("");
   el.querySelectorAll(".chip").forEach(c => c.onclick = () => { const v = c.dataset.v; set.has(v) ? set.delete(v) : set.add(v); c.classList.toggle("on"); draw(); });
 }
-chips("regionChips", Object.entries(RN), S.regions);
+{ const aSel = document.getElementById("areaSel"), zSel = document.getElementById("zoneSel");
+  const cnt = {}; L.forEach(d => { cnt[d.zone] = (cnt[d.zone] || 0) + 1; cnt[d.reg] = (cnt[d.reg] || 0) + 1; });
+  const zonesOf = a => Object.keys(cnt).filter(z => z.length === 3 && (a === "all" || z[0] === a)).sort();
+  aSel.innerHTML = `<option value="all">All areas (${L.length.toLocaleString()} listings)</option>` +
+    Object.entries(RN).map(([a, n]) => `<option value="${a}">${esc(n)} (${cnt[a] || 0})</option>`).join("");
+  const fillZones = () => { zSel.innerHTML = `<option value="all">All zones${S.area === "all" ? "" : " in " + esc(RN[S.area])}</option>` +
+      zonesOf(S.area).map(z => `<option value="${z}">${esc(ZL(z))} (${cnt[z]})</option>`).join(""); zSel.value = S.zone; };
+  fillZones();
+  aSel.onchange = () => { S.area = aSel.value; S.zone = "all"; S.town = null; S.ref = null; fillZones(); draw(); };
+  zSel.onchange = () => { S.zone = zSel.value; if (S.zone !== "all") { S.area = S.zone[0]; aSel.value = S.area; fillZones(); }
+    S.town = null; S.ref = null; draw(); }; }
 chips("amenChips", AMEN, S.amen);
 chips("statusChips", STAT, S.status);
 const steps = 100, toP = v => Math.round(Math.exp(Math.log(PMIN) + (Math.log(PMAX) - Math.log(PMIN)) * v / steps) / 1000) * 1000;

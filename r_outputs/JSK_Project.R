@@ -114,15 +114,17 @@ vif(lm.fit2)
 pred2=predict(lm.fit2, val)
 par(mfrow=c(2,2)); plot(lm.fit2); par(mfrow=c(1,1))
 
-# MODEL 3: full model on log(Price)
-lm.fit3=lm(log(price)~indoor_area_m2+bedrooms+bathrooms+price_zone+dist_to_beirut+property_subtype+furnishing+
+# MODEL 3: log-log model (log of price and log of indoor area), all predictors
+# price and indoor area are both right-skewed, so their logs are used
+lm.fit3=lm(log(price)~log(indoor_area_m2)+bedrooms+bathrooms+price_zone+dist_to_beirut+property_subtype+furnishing+
              terrace_area_m2+garden_area_m2+balcony+parking_spaces+new_building+renovated+sea_view+
              mountain_view+helper_room+pool+reception+storage_unit, data=train)
 summary(lm.fit3)
+vif(lm.fit3)
 pred3=exp(predict(lm.fit3, val))
 
-# MODEL 4: log-log model, all predictors
-# indoor area, terrace area and garden area are right-skewed, so their logs are used
+# MODEL 4: MODEL 3 with log of terrace and garden area
+# terrace and garden area are also right-skewed, so their logs are used
 # (+1 because most apartments have no terrace or garden: log(0+1)=0)
 lm.fit4=lm(log(price)~log(indoor_area_m2)+bedrooms+bathrooms+price_zone+dist_to_beirut+property_subtype+furnishing+
              log(terrace_area_m2+1)+log(garden_area_m2+1)+balcony+parking_spaces+new_building+renovated+sea_view+
@@ -132,7 +134,9 @@ vif(lm.fit4)
 pred4=exp(predict(lm.fit4, val))
 par(mfrow=c(2,2)); plot(lm.fit4); par(mfrow=c(1,1))
 
-# Multicollinearity (Topic 6): vif(lm.fit4) shows dist_to_beirut with GVIF > 10.
+# Multicollinearity (Topic 6): vif(lm.fit4) shows dist_to_beirut with VIF > 10.
+# (vif() prints GVIF for every variable. For a numeric variable (Df = 1) GVIF is the usual VIF,
+# compared with 10. For a categorical variable GVIF^(1/(2*Df)) is used, compared with sqrt(10) = 3.16.)
 # Each price zone covers a fixed distance band from Beirut, so distance and price_zone measure
 # the same thing. price_zone is kept and dist_to_beirut is removed.
 aggregate(dist_to_beirut~price_zone, data=apt, range)
@@ -170,7 +174,8 @@ tree=rpart(price~indoor_area_m2+bedrooms+bathrooms+price_zone+dist_to_beirut+pro
 printcp(tree)
 best_cp=tree$cptable[which.min(tree$cptable[,"xerror"]),"CP"]
 tree_pruned=prune(tree, cp=best_cp)
-rpart.plot(tree_pruned)
+rpart.plot(tree_pruned, type=2, extra=101, fallen.leaves=FALSE, box.palette="GnYlRd",
+           shadow.col="gray", branch.lty=3, faclen=3, varlen=0, tweak=1.1, main="Pruned regression tree (MODEL 7)")
 pred7=predict(tree_pruned, val)
 
 #################### 6. COMPARISON ####################
@@ -178,6 +183,12 @@ comparison=rbind(MODEL1=pred_error(val$price,pred1), MODEL2=pred_error(val$price
                  MODEL3=pred_error(val$price,pred3), MODEL4=pred_error(val$price,pred4),
                  MODEL5=pred_error(val$price,pred5), MODEL6=pred_error(val$price,pred6),
                  MODEL7=pred_error(val$price,pred7))
+# number of predictors in each model (the tree: variables used in its splits)
+Predictors=c(length(attr(terms(lm.fit1),"term.labels")), length(attr(terms(lm.fit2),"term.labels")),
+             length(attr(terms(lm.fit3),"term.labels")), length(attr(terms(lm.fit4),"term.labels")),
+             length(attr(terms(lm.fit5),"term.labels")), length(attr(terms(lm.fit6),"term.labels")),
+             length(unique(tree_pruned$frame$var))-1)
+comparison=cbind(Predictors, comparison)
 round(comparison,2)
 mean(val$price)
 
@@ -269,7 +280,8 @@ dev.off()
 png("r_outputs/plot_diagnostics.png", width=1400, height=1100, res=130)
 par(mfrow=c(2,2)); plot(lm.fit6)
 dev.off()
-png("r_outputs/plot_tree.png", width=1600, height=1000, res=130)
-rpart.plot(tree_pruned)
+png("r_outputs/plot_tree.png", width=3400, height=1400, res=150)
+rpart.plot(tree_pruned, type=2, extra=101, fallen.leaves=FALSE, box.palette="GnYlRd",
+           shadow.col="gray", branch.lty=3, faclen=3, varlen=0, tweak=1.1, main="Pruned regression tree (MODEL 7)")
 dev.off()
 file.copy("JSK_Project.R", "r_outputs/JSK_Project.R", overwrite=TRUE)

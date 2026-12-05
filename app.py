@@ -61,7 +61,9 @@ header[data-testid="stHeader"] {{height:0; background:transparent;}}
 /* the atlas fills the whole browser window */
 iframe[title="st.iframe"] {{height:100vh !important; width:100% !important; border:0; border-radius:0; display:block;}}
 [data-testid="stAppViewContainer"] {{overflow-x:hidden;}}
-.sec {{max-width:1280px; margin:26px auto 0;}}
+/* the box around the map follows the window height too, so there is no gap (or overlap) under the map */
+[data-testid="stElementContainer"]:has(> iframe[title="st.iframe"]), [data-testid="stElementContainer"]:has(iframe[title="st.iframe"]) {{height:100vh !important; flex:0 0 100vh !important; min-height:0 !important;}}
+.sec {{max-width:1280px; margin:18px auto 0;}}
 .sec h2 {{font-size:28px; margin:0 0 2px; color:#fff;}}
 .sub {{color:{MUTE}; font-size:14.5px; margin-bottom:10px;}}
 .card {{background:#13233A; border:1px solid rgba(255,255,255,.08); border-radius:12px; padding:16px 18px;}}
@@ -286,18 +288,23 @@ with mid:
     # ------------------------------------------------------------ model comparison
     with t_comp:
         cp = o["comp"].copy()
-        names = {"MODEL1": "M1 Size only", "MODEL2": "M2 Linear, all predictors", "MODEL3": "M3 log(Price)",
-                 "MODEL4": "M4 Log-log, all predictors", "MODEL5": "M5 Log-log, reduced",
+        names = {"MODEL1": "M1 Size only", "MODEL2": "M2 Linear, all predictors", "MODEL3": "M3 Log-log (price, area)",
+                 "MODEL4": "M4 M3 + log terrace & garden", "MODEL5": "M5 Log-log, reduced",
                  "MODEL6": "M6 M5 + log(Area)×Beirut", "MODEL7": "M7 Regression tree"}
         cp.index = [names[i] for i in cp.index]
+        cp["Predictors"] = cp.Predictors.astype(int)
         a, bb = st.columns([1, 1], gap="large")
         with a:
             st.markdown(f"##### Validation errors (n = {int(o['part'].n_val)})")
             st.dataframe(cp, use_container_width=True,
-                         column_config={"MAE": st.column_config.NumberColumn("MAE ($)", format="localized"),
+                         column_config={"Predictors": st.column_config.NumberColumn("Predictors", format="%d"),
+                                        "MAPE": st.column_config.NumberColumn("MAPE (%)", format="%.2f"),
+                                        "MAE": st.column_config.NumberColumn("MAE ($)", format="localized"),
                                         "RMSE": st.column_config.NumberColumn("RMSE ($)", format="localized")})
             st.caption(f"Training set: {int(o['part'].n_train)} apartments · validation set: {int(o['part'].n_val)} "
-                       f"(set.seed(100), 70/30). Mean validation price: ${o['part'].mean_validation_price:,.0f}.")
+                       f"(set.seed(100), 70/30). Mean validation price: ${o['part'].mean_validation_price:,.0f}. "
+                       f"Predictors = number of variables in the model (a categorical variable such as price_zone counts once; "
+                       f"the interaction counts as one). For the tree: variables used in its splits.")
         with bb:
             fig = go.Figure(go.Bar(x=cp.MAPE, y=cp.index, orientation="h",
                                    marker_color=[GOLD if i.startswith("M6") else "#51627E" for i in cp.index],
@@ -305,26 +312,43 @@ with mid:
             fig.update_yaxes(autorange="reversed")
             fig.update_xaxes(range=[0, cp.MAPE.max() * 1.2], ticksuffix="%", title="MAPE (lower is better)")
             st.plotly_chart(dark(fig, 330), use_container_width=True)
-        m4, m5, m6 = cp.iloc[3], cp.iloc[4], cp.iloc[5]
-        interp(f"MODEL 6 has the lowest MAPE ({m6.MAPE:.2f}%) and the lowest MAE (${m6.MAE:,.0f}) of all seven models. "
-               f"MODEL 4 has an almost identical RMSE (${m4.RMSE:,.0f} vs ${m6.RMSE:,.0f}), but it contains dist_to_beirut "
-               f"with GVIF above 10 (multicollinearity, below), so its coefficients are not reliable. Among the models without "
-               f"multicollinearity, MODEL 6 is best on all three measures, so it is selected. On average its predictions "
-               f"deviate from the actual asking price by {m6.MAPE:.1f}%. Taking the log of price (M2 → M3) brings the largest "
-               f"improvement in MAPE, and taking the log of area (M3 → M4) brings RMSE down sharply. The regression tree "
-               f"performs worse than every log model.")
+        m2, m3, m4, m5, m6 = cp.iloc[1], cp.iloc[2], cp.iloc[3], cp.iloc[4], cp.iloc[5]
+        interp(f"Taking the log of price and of area (M2 → M3) brings by far the largest improvement: MAPE falls from "
+               f"{m2.MAPE:.2f}% to {m3.MAPE:.2f}% and RMSE from ${m2.RMSE:,.0f} to ${m3.RMSE:,.0f}. Taking the log of terrace and "
+               f"garden area (M4) raises adjusted R² and lowers RMSE slightly. MODEL 3 and MODEL 4 are within about $500 of MODEL 6 "
+               f"on MAE and RMSE, but both contain dist_to_beirut with VIF above 10 (multicollinearity, below), so their "
+               f"coefficients are not reliable. MODEL 6 has the lowest MAPE of all seven models ({m6.MAPE:.2f}%), and among the "
+               f"models without multicollinearity (M5, M6) it is best on all three measures, using only "
+               f"{int(m6.Predictors)} predictors, so it is selected. On average its predictions deviate from the actual asking "
+               f"price by {m6.MAPE:.1f}%. The regression tree performs worse than every log model.")
+
+        def vif_table(v):
+            """vif() prints GVIF for every variable: VIF for numeric ones (Df = 1), GVIF for categorical ones"""
+            cat = v.Df > 1
+            return pd.DataFrame({"Type": np.where(cat, "categorical", "numeric"),
+                                 "VIF": np.where(cat, np.nan, v.GVIF),
+                                 "GVIF": np.where(cat, v.GVIF, np.nan),
+                                 "Df": v.Df,
+                                 "GVIF^(1/(2·Df))": np.where(cat, v["GVIF^(1/(2*Df))"], np.nan)}, index=v.index
+                                ).map(lambda z: "–" if isinstance(z, float) and np.isnan(z) else f"{z:.3f}" if isinstance(z, float) else z)
         st.markdown("##### Multicollinearity (Topic 6): why distance to Beirut was removed")
         a, bb = st.columns(2)
         a.markdown("**vif(lm.fit4)**: all predictors")
-        a.dataframe(o["vif4"].round(3), use_container_width=True, height=420)
+        a.dataframe(vif_table(o["vif4"]), use_container_width=True, height=420)
         bb.markdown("**vif(lm.fit5)**: reduced model, without distance")
-        bb.dataframe(o["vif5"].round(3), use_container_width=True, height=420)
-        v4 = o["vif4"]
-        interp(f"In MODEL 4, dist_to_beirut has GVIF = <b>{v4.loc['dist_to_beirut', 'GVIF']:.2f}</b> and price_zone "
-               f"GVIF = {v4.loc['price_zone', 'GVIF']:.2f}, both above the threshold of 10. Distance and price zone measure the "
-               f"same thing, because each zone covers a fixed distance band from Beirut. price_zone was kept because it is "
-               f"finer (it separates, for example, the coast from the mountains at the same distance), and distance was "
-               f"removed. In MODEL 5 every GVIF is below {o['vif5'].GVIF.max():.1f}, so multicollinearity is no longer a concern.")
+        bb.dataframe(vif_table(o["vif5"]), use_container_width=True, height=420)
+        v4, v5 = o["vif4"], o["vif5"]
+        num5, cat5 = v5[v5.Df == 1], v5[v5.Df > 1]
+        interp(f"For a numeric variable (Df = 1) R's GVIF is exactly the usual VIF, compared with 10. For a categorical "
+               f"variable with several dummies, GVIF grows with the number of dummies, so it is adjusted to "
+               f"GVIF^(1/(2·Df)) and compared with √10 ≈ 3.16 (the same rule as VIF = 10).<br>"
+               f"In MODEL 4, dist_to_beirut has VIF = <b>{v4.loc['dist_to_beirut', 'GVIF']:.2f}</b>, above 10. price_zone has a "
+               f"large raw GVIF ({v4.loc['price_zone', 'GVIF']:.1f}) only because it has 17 dummies; its adjusted value is "
+               f"{v4.loc['price_zone', 'GVIF^(1/(2*Df))']:.2f}, below 3.16. Distance and price zone measure the same thing, "
+               f"because each zone covers a fixed distance band from Beirut. price_zone was kept because it is finer (it "
+               f"separates the coast from the mountains at the same distance), and distance was removed. In MODEL 5 every "
+               f"VIF is below {num5.GVIF.max():.1f} and every adjusted GVIF is below {cat5['GVIF^(1/(2*Df))'].max():.2f}, so "
+               f"multicollinearity is no longer a concern.")
         m4p = {t: float(m.group(1)) for t in ["new_building", "renovated", "reception"]
                if (m := re.search(rf"^{t}\s+\S+\s+\S+\s+\S+\s+([0-9.e-]+)", o["summary4"], re.M))}
         interp("Predictors that are not significant in MODEL 4 (p > 0.05) were also removed: "
