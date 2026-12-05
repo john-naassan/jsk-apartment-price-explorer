@@ -31,7 +31,7 @@ button:focus-visible,.chip:focus-visible{outline:2px solid #C8963E;outline-offse
 .lo{background:#2F6FB0}.hi{background:#C0392B}.ok{background:#5B6676}
 .range{display:flex;gap:8px;align-items:center}.range input{width:100%;accent-color:#C8963E}
 .bd{margin-top:8px;font-size:12.5px}.bd div{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px dashed rgba(255,255,255,.1)}
-.bars div{display:grid;grid-template-columns:92px 1fr 52px;gap:8px;align-items:center;margin:6px 0;font-size:12.5px}
+.bars div{display:grid;grid-template-columns:128px 1fr 52px;gap:8px;align-items:center;margin:6px 0;font-size:12.5px}
 .bars i{height:10px;border-radius:3px;background:#3b5687;display:block}
 .glab{position:absolute;z-index:1;transform:translate(-50%,-50%);white-space:nowrap;pointer-events:none;font-size:12px;font-weight:600;padding:3px 8px;border-radius:10px;background:rgba(10,16,24,.78);border:1px solid rgba(233,184,102,.45);color:#fff}
 .glab small{color:#E9B866;font-weight:700;margin-left:5px}.glab.none{opacity:.6}.glab.none small{color:#97A3B6}
@@ -45,7 +45,7 @@ a{color:#E9C27D}
 <div id="left" class="glass">
   <div class="h">JSK <span class="gold">Price Atlas</span></div>
   <div class="muted" style="font-size:12.5px" id="subtitle"></div>
-  <div class="muted" style="font-size:10.5px;opacity:.6">map version 2026-12-02 · glowing coast</div>
+  <div class="muted" style="font-size:10.5px;opacity:.6">map version 2026-12-05 · price zones</div>
   <div class="lbl">MAP LAYER</div>
   <div class="seg" id="layerSeg"><button data-v="columns" class="on">3D columns</button><button data-v="hex">Hexbins</button><button data-v="points">Points</button><button data-v="heat">Heat</button></div>
   <div class="lbl">COLOUR BY</div>
@@ -59,7 +59,7 @@ a{color:#E9C27D}
   <div class="lbl">3D BUILDINGS · FLY TO A TOWN</div>
   <select id="flyTown" aria-label="Fly to a town" style="width:100%;padding:9px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:#0f1a2a;color:#E8ECF2;font:13px inherit;font-family:inherit"></select>
   <button class="fly" id="flyHome" style="background:rgba(255,255,255,.1);color:#E8ECF2;margin-top:6px">Back to all of Lebanon</button>
-  <div class="lbl">REGION (MODEL)</div><div id="regionChips"></div>
+  <div class="lbl">AREA (PRICE ZONES)</div><div id="regionChips"></div>
   <div class="lbl" id="priceLbl">ASKING PRICE</div>
   <div class="range"><input type="range" id="pmin" aria-label="Minimum price"><input type="range" id="pmax" aria-label="Maximum price"></div>
   <div class="lbl">MUST HAVE</div><div id="amenChips"></div>
@@ -76,8 +76,9 @@ a{color:#E9C27D}
 const D = __PAYLOAD__;
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 const LABELS = "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
-const RN = {"Beirut":"Beirut","Baabda_Aley":"Baabda & Aley","El Metn":"Metn","Kesrouane":"Kesrouane","Jbeil":"Jbeil","North":"North"};
-const AMEN = [["Sea_View","Sea view"],["Pool","Pool"],["Garden","Garden"],["Terrace","Terrace"],["Helper_Room","Helper room"],["Penthouse","Penthouse"]];
+const RN = {"B":"Beirut","M":"Metn & Baabda","S":"Southern suburbs","U":"Aley","K":"Keserwan","J":"Jbeil","N":"North"};
+const ZN = D.zones, ZL = z => z + " · " + (ZN[z] || z);
+const AMEN = [["sea_view","Sea view"],["pool","Pool"],["garden","Garden"],["terrace","Terrace"],["helper_room","Helper room"],["storage_unit","Storage"],["penthouse","Penthouse"],["furnished","Furnished"]];
 const STAT = [["lo","Below model"],["ok","In line"],["hi","Above model"]];
 const LOW = D.low, HIGH = D.high, C = D.coef;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -86,9 +87,11 @@ const usd = v => "$" + Math.round(v).toLocaleString("en-US");
 const pct = g => (g > 0 ? "+" : "") + Math.round(g) + "%";
 const cls = g => g <= LOW ? "lo" : g >= HIGH ? "hi" : "ok";
 const med = a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m-1] + s[m]) / 2; };
-const F = ["ref","town","reg","lat","lon","price","area","bd","ba","park","Terrace","Garden","Balcony","Sea_View","Pool","Duplex","Elevator","Helper_Room","New_Building","Penthouse","pred","gap","link","split"];
+const F = ["ref","town","zone","lat","lon","price","area","bd","ba","park","ter","gar","balcony","sea_view","mountain_view","pool","helper_room","storage_unit","sub","furn","beirut","pred","gap","link","split"];
 const L = D.rows.map(r => Object.fromEntries(F.map((f, i) => [f, r[i]])));
-L.forEach((d, i) => { d.ppm = d.price / d.area; d.st = cls(d.gap);
+L.forEach((d, i) => { d.ppm = d.price / d.area; d.st = cls(d.gap); d.reg = d.zone[0];
+  d.terrace = d.ter > 0 ? 1 : 0; d.garden = d.gar > 0 ? 1 : 0; d.penthouse = d.sub === "penthouse" ? 1 : 0;
+  d.furnished = ["basic","standard","high-end"].includes(d.furn) ? 1 : 0;
   const a = Math.sin(i * 12.9898) * 43758.5453, b = Math.sin(i * 78.233) * 12345.678;
   d.jlon = d.lon + ((a - Math.floor(a)) - .5) * .008; d.jlat = d.lat + ((b - Math.floor(b)) - .5) * .008; });
 
@@ -136,21 +139,26 @@ function filtered() {
 }
 function towns(rows) {
   const by = {};
-  for (const d of rows) (by[d.town] ??= {town:d.town, reg:d.reg, lat:d.lat, lon:d.lon, it:[]}).it.push(d);
+  for (const d of rows) (by[d.town] ??= {town:d.town, reg:d.reg, zone:d.zone, lat:d.lat, lon:d.lon, it:[]}).it.push(d);
   return Object.values(by).map(t => ({...t, n:t.it.length, ppm:t.it.reduce((s, d) => s + d.ppm, 0) / t.it.length,
     medPrice:med(t.it.map(d => d.price)), gap:med(t.it.map(d => d.gap))}));
 }
 
 // ---------- the model, from R's coefficients (MODEL 6)
+const FN = {"basic":"Furnished · basic","standard":"Furnished · standard","high-end":"Furnished · high-end","unfinished":"Unfinished"};
 function breakdown(d) {
   const la = Math.log(d.area);
-  let base = C["(Intercept)"] + C["log(Area_m2)"] * la + C["Bedrooms"] * d.bd + C["Bathrooms"] * d.ba + C["Parking_Spaces"] * d.park;
-  if (d.reg !== "Beirut") base += C["Region" + d.reg] + C["log(Area_m2):Region" + d.reg] * la;
-  const steps = [["Size, rooms, parking & location", Math.exp(base), null]];
+  let base = C["(Intercept)"] + C["log(indoor_area_m2)"] * la + C["log(indoor_area_m2):beirut"] * la * d.beirut
+    + C["bedrooms"] * d.bd + C["bathrooms"] * d.ba + C["parking_spaces"] * d.park + (C["price_zone" + d.zone] || 0);
+  const steps = [["Size, rooms, parking & location (" + d.zone + ")", Math.exp(base), null]];
   let lv = base;
-  for (const f of ["Sea_View","Pool","Garden","Terrace","Helper_Room","New_Building","Balcony","Elevator","Duplex"]) {
-    if (d[f] === 1) { lv += C[f]; steps.push([f.replace("_", " "), Math.exp(lv), Math.exp(C[f])]); }
-  }
+  const add = (n, v) => { lv += v; steps.push([n, Math.exp(lv), Math.exp(v)]); };
+  if (d.furn !== "unfurnished") add(FN[d.furn], C["furnishing" + d.furn]);
+  if (d.sub !== "standard apartment") add(d.sub[0].toUpperCase() + d.sub.slice(1), C["property_subtype" + d.sub]);
+  if (d.ter > 0) add("Terrace " + d.ter + " m²", C["log(terrace_area_m2 + 1)"] * Math.log(d.ter + 1));
+  if (d.gar > 0) add("Garden " + d.gar + " m²", C["log(garden_area_m2 + 1)"] * Math.log(d.gar + 1));
+  for (const [f, n] of [["sea_view","Sea view"],["pool","Pool"],["helper_room","Helper room"],["storage_unit","Storage unit"],["balcony","Balcony"],["mountain_view","Mountain view"]])
+    if (d[f] === 1) add(n, C[f]);
   return steps;
 }
 
@@ -301,9 +309,9 @@ function right(rows, T) {
     el.innerHTML = `<div class="lbl" style="margin-top:0">GOVERNORATES · LISTINGS SHOWN</div>
       <div class="h">By governorate</div>
       <div style="margin:6px 0 4px">${gl.map(g => `<div class="row" style="cursor:default"><span>${g}</span><span>${G[g] ? usd(G[g].ppm) + "/m² · " + G[g].n : '<span class="muted">no JSK listings</span>'}</span></div>`).join("")}</div>
-      <div class="lbl">FROM R · aggregate(Price_m2 ~ Region)</div>
+      <div class="lbl">FROM R · aggregate(price_m2 ~ price_zone)</div>
       <div class="h">Average asking price per m²</div>
-      <div class="bars" style="margin-top:8px">${regs.map(([r, v]) => `<div><span>${RN[r]}</span><i style="width:${(v / mx * 100).toFixed(0)}%;${r === "Beirut" ? "background:#C8963E" : ""}"></i><span style="text-align:right">${usd(v)}</span></div>`).join("")}</div>
+      <div class="bars" style="margin-top:8px">${regs.map(([r, v]) => `<div title="${esc(ZL(r))}"><span>${esc(r)} ${esc((ZN[r] || "").split(/[,&(]/)[0].trim())}</span><i style="width:${(v / mx * 100).toFixed(0)}%;${r[0] === "B" ? "background:#C8963E" : ""}"></i><span style="text-align:right">${usd(v)}</span></div>`).join("")}</div>
       <p class="muted" style="font-size:12.5px;margin:12px 0 0">Click a town on the map (3D columns or points) to see its listings, how each compares with MODEL 6, and how the model builds each price.</p>`;
     return;
   }
@@ -315,17 +323,17 @@ function right(rows, T) {
     bd = `<div class="lbl">HOW MODEL 6 PRICES ${esc(sel.ref)}</div><div class="bd">
       ${st.map(([n, v, m], i) => `<div><span>${i ? "× " + m.toFixed(3) + " " + esc(n) : esc(n)}</span><b>${usd(v)}</b></div>`).join("")}
       <div style="border:0"><span>Asking price</span><b>${usd(sel.price)} <span class="b ${sel.st}">${pct(sel.gap)}</span></b></div></div>
-      <div class="muted" style="font-size:11.5px;margin-top:6px">Each multiplier is exp(coefficient) from R. ${sel.split === "train" ? "This listing was in the training set (in-sample)." : "This listing was in the validation set (out-of-sample)."}</div>
-      <div style="margin-top:8px"><a href="https://www.jskre.com/properties/${encodeURI(sel.link)}" target="_blank" rel="noopener">Open listing on jskre.com ↗</a></div>`;
+      <div class="muted" style="font-size:11.5px;margin-top:6px">Each multiplier is exp(coefficient) from R. ${sel.link ? "" : ""}${sel.split === "train" ? "This listing was in the training set (in-sample)." : "This listing was in the validation set (out-of-sample)."}</div>
+      ${sel.link ? `<div style="margin-top:8px"><a href="https://www.jskre.com/properties/${encodeURI(sel.link)}" target="_blank" rel="noopener">Open listing on jskre.com ↗</a></div>` : ""}`;
   }
-  el.innerHTML = `<div class="muted" style="font-size:12px">${esc(RN[t.reg])} · SELECTED TOWN <span style="float:right;cursor:pointer" id="close">✕</span></div>
+  el.innerHTML = `<div class="muted" style="font-size:12px">${esc(ZL(t.zone))} · SELECTED TOWN <span style="float:right;cursor:pointer" id="close">✕</span></div>
     <div class="h" style="font-size:24px">${esc(t.town)}</div>
     <div class="kv"><div><b>${usd(t.ppm)}</b><span>avg price / m²</span></div><div><b>${t.n}</b><span>listings shown</span></div>
       <div><b>${k(t.medPrice)}</b><span>median asking</span></div><div><b>${pct(t.gap)}</b><span>median gap vs model</span></div></div>
     ${S.zoom < ZB ? '<button class="fly" id="zoom3d">View this town in 3D</button>' : ''}
     <div class="lbl">LISTINGS · BEST VALUE FIRST</div>
     <div style="max-height:${sel ? 150 : 330}px;overflow:auto">${it.map(d => `<div class="row ${d.ref === S.ref ? "on" : ""}" data-ref="${esc(d.ref)}">
-      <span>${esc(d.ref)} · ${d.area} m² · ${d.bd} bd${d.Sea_View ? " · sea" : ""}</span><span>${k(d.price)} <span class="b ${d.st}">${pct(d.gap)}</span></span></div>`).join("")}</div>${bd}`;
+      <span>${esc(d.ref)} · ${d.area} m² · ${d.bd} bd${d.sea_view ? " · sea" : ""}</span><span>${k(d.price)} <span class="b ${d.st}">${pct(d.gap)}</span></span></div>`).join("")}</div>${bd}`;
   el.querySelectorAll(".row").forEach(r => r.onclick = () => { S.ref = r.dataset.ref; draw(); });
   el.querySelector("#close").onclick = () => { S.town = null; S.ref = null; draw(); };
   const z3 = el.querySelector("#zoom3d"); if (z3) z3.onclick = () => flyTo(t);
@@ -377,7 +385,7 @@ function priceLbl() { document.getElementById("priceLbl").textContent = `ASKING 
 [pmin, pmax].forEach(x => x.oninput = () => { let a = +pmin.value, b = +pmax.value; if (a > b) [a, b] = [b, a];
   S.pmin = a === 0 ? PMIN : toP(a); S.pmax = b === steps ? PMAX : toP(b); priceLbl(); draw(); });
 priceLbl();
-document.getElementById("subtitle").textContent = `Apartments for sale · Lebanon · ${L.length.toLocaleString()} listings · MODEL 6 from R`;
+document.getElementById("subtitle").textContent = `Apartments for sale · Lebanon · ${L.length.toLocaleString()} audited listings · MODEL 6 from R`;
 
 // ---------- deck
 const tip = document.getElementById("tip");
