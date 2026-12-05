@@ -25,6 +25,9 @@ HERE = Path(__file__).parent
 def find_folder(marker):
     """Folder that contains `marker`, wherever it was uploaded in the repository."""
     hits = sorted(HERE.rglob(marker), key=lambda p: len(p.parts))
+    if marker == "zone_price.csv":   # if several r_outputs folders were uploaded, use the newest one
+        hits = sorted(hits, key=lambda p: ("Predictors" not in (p.parent / "model_comparison.csv").read_text(errors="ignore")
+                                           if (p.parent / "model_comparison.csv").exists() else True, len(p.parts)))
     if marker == "atlas.html":   # if several copies were uploaded, use the newest version of the map
         hits = sorted(hits, key=lambda p: ("price zones" not in p.read_text(errors="ignore"), len(p.parts)))
     if not hits:
@@ -292,7 +295,11 @@ with mid:
                  "MODEL4": "M4 M3 + log terrace & garden", "MODEL5": "M5 Log-log, reduced",
                  "MODEL6": "M6 M5 + log(Area)×Beirut", "MODEL7": "M7 Regression tree"}
         cp.index = [names[i] for i in cp.index]
-        cp["Predictors"] = cp.Predictors.astype(int)
+        if "Predictors" in cp.columns:
+            cp["Predictors"] = cp.Predictors.astype(int)
+        else:
+            st.warning("r_outputs/model_comparison.csv is an older version (no Predictors column). "
+                       "Upload the new r_outputs folder from the zip.")
         a, bb = st.columns([1, 1], gap="large")
         with a:
             st.markdown(f"##### Validation errors (n = {int(o['part'].n_val)})")
@@ -319,7 +326,7 @@ with mid:
                f"on MAE and RMSE, but both contain dist_to_beirut with VIF above 10 (multicollinearity, below), so their "
                f"coefficients are not reliable. MODEL 6 has the lowest MAPE of all seven models ({m6.MAPE:.2f}%), and among the "
                f"models without multicollinearity (M5, M6) it is best on all three measures, using only "
-               f"{int(m6.Predictors)} predictors, so it is selected. On average its predictions deviate from the actual asking "
+               f"{int(m6.get('Predictors', 16))} predictors, so it is selected. On average its predictions deviate from the actual asking "
                f"price by {m6.MAPE:.1f}%. The regression tree performs worse than every log model.")
 
         def vif_table(v):
