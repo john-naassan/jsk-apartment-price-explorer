@@ -28,8 +28,11 @@ def find_folder(marker):
     if marker == "zone_price.csv":   # if several r_outputs folders were uploaded, use the newest one
         hits = sorted(hits, key=lambda p: ("Predictors" not in (p.parent / "model_comparison.csv").read_text(errors="ignore")
                                            if (p.parent / "model_comparison.csv").exists() else True, len(p.parts)))
-    if marker == "atlas.html":   # if several copies were uploaded, use the newest version of the map
-        hits = sorted(hits, key=lambda p: ("price zones" not in p.read_text(errors="ignore"), len(p.parts)))
+    if marker == "atlas.html":   # if several copies were uploaded, use the one with the newest "map version" date
+        def version(p):
+            m = re.search(r"map version (\d{4}-\d{2}-\d{2})", p.read_text(errors="ignore"))
+            return m.group(1) if m else "0000-00-00"
+        hits = sorted(hits, key=lambda p: (version(p), -len(p.parts)), reverse=True)
     if not hits:
         st.error(f"Could not find **{marker}** in the repository. Upload the `r_outputs` and `assets` folders "
                  f"(or their files) to GitHub.")
