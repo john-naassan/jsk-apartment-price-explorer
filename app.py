@@ -557,7 +557,18 @@ with mid:
                "(thanks to the log transformation).</li><li><b>Residuals vs Leverage:</b> no point beyond Cook's distance, so no "
                "single apartment drives the results.</li></ul>", "Checking the regression assumptions")
         st.markdown("##### Pruned regression tree (MODEL 7)")
-        st.image(str(R / "plot_tree.png"), use_container_width=True)
+        svg = R / "plot_tree.svg"
+        if svg.exists():   # vector version: stays sharp at any zoom; scroll sideways to follow the branches
+            import base64
+            uri = "data:image/svg+xml;base64," + base64.b64encode(svg.read_bytes()).decode()
+            zoom = st.select_slider("Tree size", ["Fit to page", "Large", "Extra large"], value="Large")
+            width = {"Fit to page": "100%", "Large": "2400px", "Extra large": "3400px"}[zoom]
+            st.markdown(f'<div style="overflow-x:auto;background:#fff;border-radius:10px;padding:8px">'
+                        f'<img src="{uri}" style="width:{width};max-width:none;display:block"></div>', unsafe_allow_html=True)
+            st.caption("Scroll sideways to follow the branches. The tree is a vector image, so it stays sharp when you zoom the page.")
+            st.download_button("Download the tree (high-resolution PNG)", (R / "plot_tree.png").read_bytes(), "plot_tree.png", "image/png")
+        else:
+            st.image(str(R / "plot_tree.png"), use_container_width=True)
         interp("<ul><li>Grown with cp = 0.001, then pruned at the cp with the lowest cross-validated error (xerror).</li>"
                "<li>Each box shows the predicted price (the average of its apartments) and how many training apartments fall in it.</li>"
                "<li>Its first splits are on indoor area and price zone, confirming that size and location matter most.</li>"
