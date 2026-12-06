@@ -362,7 +362,7 @@ with mid:
         # 2. how models were built
         st.markdown("##### How we built the models, step by step")
         steps = [
-            ("M1", "Size only: area, bedrooms, bathrooms", "Baseline: how well does size alone predict price?",
+            ("M1", "Indoor area and room counts", "How well does the baseline model predict price?",
              f"RMSE ${m1.RMSE:,.0f}. Size matters, but leaves most of the price unexplained."),
             ("M2", "+ all 16 other predictors (location, type, furnishing, outdoor space, amenities)", "Price depends on much more than size.",
              f"RMSE ${m2.RMSE:,.0f}. Better, but price is very right-skewed ($48k to $7.3M) and the errors grow with the price."),
@@ -403,8 +403,10 @@ with mid:
             fig.update_xaxes(range=[0, cp.RMSE.max() * 1.25], tickprefix="$", title="RMSE on the test set (lower is better)")
             st.plotly_chart(dark(fig, 330), use_container_width=True)
         interp(f"<ul><li><b>MODEL 6 is selected.</b></li>"
-               f"<li>MODEL 4 has the lowest RMSE (${m4.RMSE:,.0f}), but only ${m6.RMSE - m4.RMSE:,.0f} below MODEL 6, and it "
-               f"contains distance to Beirut with VIF above 10, so its coefficients cannot be trusted. The same holds for MODEL 3.</li>"
+               f"<li>Model 4 achieved the lowest RMSE (${m4.RMSE:,.0f}), about ${m6.RMSE - m4.RMSE:,.0f} lower than Model 6 "
+               f"(${m6.RMSE:,.0f}). However, distance to Beirut had a VIF above 10 in Model 4, so its coefficient should be "
+               f"interpreted cautiously. Given the small difference in prediction error, Model 6 is preferable for interpretation "
+               f"since it resolves the multicollinearity concern.</li>"
                f"<li>Among the models without this problem, MODEL 6 has the lowest RMSE (${m6.RMSE:,.0f} vs ${m5.RMSE:,.0f} for "
                f"MODEL 5), and also the lowest MAE and MAPE.</li>"
                f"<li>In plain words: on apartments it has never seen, MODEL 6 is typically off by about ${m6.MAE / 1000:,.0f}k, or "
