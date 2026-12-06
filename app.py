@@ -111,8 +111,13 @@ iframe[title="st.iframe"] {{height:100vh !important; width:100% !important; bord
 
 
 # ================================================================ load R outputs
+def files_signature(*folders):
+    """Changes whenever any file in these folders changes, so the cached data and map are rebuilt after an upload."""
+    return tuple(sorted((str(p), p.stat().st_size, int(p.stat().st_mtime)) for f in folders for p in Path(f).rglob("*") if p.is_file()))
+
+
 @st.cache_data
-def load():
+def load(signature):
     o = {}
     o["apt"] = pd.read_csv(R / "apartments.csv")
     o["coef"] = pd.read_csv(R / "coefficients_model6.csv")
@@ -139,7 +144,7 @@ def load():
     return o
 
 
-o = load()
+o = load(files_signature(R, A))
 apt, coef, fit = o["apt"], o["coef"].set_index("Term"), o["fit"]
 b = coef["Estimate"]
 LOW, HIGH = (np.exp(-fit.sigma) - 1) * 100, (np.exp(fit.sigma) - 1) * 100   # one residual standard error
@@ -157,7 +162,7 @@ def zone_effect(z, area):
 
 # ================================================================ 1. the atlas
 @st.cache_data
-def atlas_html():
+def atlas_html(signature):
     cols = ["ref", "town", "price_zone", "latitude", "longitude", "price", "indoor_area_m2", "bedrooms", "bathrooms",
             "parking_spaces", "terrace_area_m2", "garden_area_m2", "balcony", "sea_view", "mountain_view", "pool",
             "helper_room", "storage_unit", "property_subtype", "furnishing", "beirut", "Predicted", "Gap_pct", "link", "Split"]
@@ -178,7 +183,7 @@ def atlas_html():
     return (A / "atlas.html").read_text().replace("__PAYLOAD__", json.dumps(payload, separators=(",", ":")))
 
 
-components.html(atlas_html(), height=880, scrolling=False)
+components.html(atlas_html(files_signature(R, A)), height=880, scrolling=False)
 
 
 # ================================================================ helpers
