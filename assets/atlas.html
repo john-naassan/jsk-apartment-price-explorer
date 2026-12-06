@@ -71,17 +71,7 @@ a{color:#E9C27D}
   <div class="h">JSK <span class="gold">Price Atlas</span></div>
   <div class="muted" style="font-size:12.5px" id="subtitle"></div>
   <div class="muted" style="font-size:10.5px;opacity:.6">map version 2026-12-05 · price zones</div>
-  <div class="lbl">MAP LAYER</div>
-  <div class="seg" id="layerSeg"><button data-v="columns" class="on">3D columns</button><button data-v="hex">Hexbins</button><button data-v="points">Points</button><button data-v="heat">Heat</button></div>
-  <div class="lbl">COLOUR BY</div>
-  <div class="seg" id="colorSeg"><button data-v="ppm" class="on">Price / m²</button><button data-v="gap">Gap vs model</button></div>
-  <div class="lbl">BASEMAP</div>
-  <div class="seg" id="baseSeg"><button data-v="night" class="on">Night</button><button data-v="sat">Satellite</button><button data-v="dark">Dark</button></div>
-  <div class="lbl">3D BUILDINGS (ALL TOWNS)</div>
-  <div class="seg" id="b3dSeg"><button data-v="on" class="on">On</button><button data-v="off">Off</button></div>
-  <div class="lbl">BOUNDARIES</div>
-  <div class="seg" id="govSeg"><button data-v="on" class="on">Governorates + districts</button><button data-v="off">Off</button></div>
-  <div class="lbl">3D BUILDINGS · FLY TO A TOWN</div>
+  <div class="lbl">FLY TO A TOWN (3D BUILDINGS)</div>
   <select id="flyTown" aria-label="Fly to a town" style="width:100%;padding:9px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:#0f1a2a;color:#E8ECF2;font:13px inherit;font-family:inherit"></select>
   <button class="fly" id="flyHome" style="background:rgba(255,255,255,.1);color:#E8ECF2;margin-top:6px">Back to all of Lebanon</button>
   <div class="lbl">AREA</div><select id="areaSel" aria-label="Area" style="width:100%;padding:9px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:#0f1a2a;color:#E8ECF2;font:13px inherit;font-family:inherit"></select>
@@ -370,7 +360,7 @@ function bottom(rows) {
   document.getElementById("bottom").innerHTML = `
     <div class="kpi"><b>${rows.length.toLocaleString()}</b><span>${MOB() ? "listings" : "listings shown"}</span></div>
     <div class="kpi"><b>${rows.length ? usd(avg) : "–"}</b><span>${MOB() ? "avg $/m²" : "avg price / m²"}</span></div>
-    <div class="kpi"><b>${D.mape.toFixed(1)}%</b><span>${MOB() ? "MAPE" : "MAPE (validation, R)"}</span></div>
+    <div class="kpi"><b>${k(D.rmse)}</b><span>${MOB() ? "RMSE" : "RMSE (validation, R)"}</span></div>
     <div class="kpi"><b>${(D.adjr2 * 100).toFixed(1)}%</b><span>${MOB() ? "adj. R²" : "adjusted R² (R)"}</span></div>
     <div><div class="muted" style="font-size:11px;margin-bottom:4px">PRICE PER m² DISTRIBUTION · $0 → $6,000+</div>
     <div style="display:flex;align-items:flex-end;gap:3px;height:44px">${bins.map((b, i) => `<i style="flex:1;height:${(b / m * 100).toFixed(0)}%;background:rgb(${colPPM(i * 250 + 125)});border-radius:2px 2px 0 0"></i>`).join("")}</div></div>`;
@@ -395,7 +385,7 @@ function legend() {
 // ---------- controls
 function seg(id, key) { document.getElementById(id).querySelectorAll("button").forEach(b => b.onclick = () => {
   S[key] = b.dataset.v; document.getElementById(id).querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); draw(); }); }
-seg("layerSeg", "layer"); seg("colorSeg", "color"); seg("baseSeg", "base");
+
 function chips(id, items, set) {
   const el = document.getElementById(id);
   el.innerHTML = items.map(([v, n]) => `<button class="chip ${set.has(v) ? "on" : ""}" data-v="${esc(v)}">${esc(n)}</button>`).join("");
@@ -459,7 +449,7 @@ const flyTo = t => fly({longitude:t.lon, latitude:t.lat - 0.004, zoom:15.4, pitc
   sel.onchange = () => { const v = sel.value; if (!v) return; const t = L.find(d => d.town === v); S.town = v; S.ref = null; draw(); flyTo(t); };
   window.__flyTown = v => { const t = L.find(d => d.town === v); if (t) { S.town = v; draw(); flyTo(t); } }; }
 document.getElementById("flyHome").onclick = () => fly(HOME);
-seg("govSeg", "gov"); seg("b3dSeg", "b3d");
+
 { const tg = document.getElementById("rtoggle"), rp = document.getElementById("right");
   tg.onclick = () => { const c = rp.classList.toggle("closed"); tg.classList.toggle("closed", c); document.body.classList.toggle("rclosed", c);
     tg.textContent = c ? "‹" : "›"; tg.title = c ? "Show panel" : "Hide panel"; }; }
